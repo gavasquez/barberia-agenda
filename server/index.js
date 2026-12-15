@@ -442,6 +442,7 @@ app.get(
 app.get(
   '/api/clients',
   requireAuth,
+  requireRole('admin', 'receptionist'),
   wrap(async (req, res) => {
     res.json({ clients: await repo.listClients() });
   })
@@ -450,6 +451,7 @@ app.get(
 app.post(
   '/api/clients',
   requireAuth,
+  requireRole('admin', 'receptionist'),
   wrap(async (req, res) => {
     if (!req.body?.name?.trim() || !req.body?.phone?.trim()) {
       return res.status(400).json({ error: 'Nombre y teléfono son obligatorios.' });
@@ -462,6 +464,7 @@ app.post(
 app.patch(
   '/api/clients/:id',
   requireAuth,
+  requireRole('admin', 'receptionist'),
   wrap(async (req, res) => {
     const updated = await repo.updateClient(req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Cliente no encontrado.' });
@@ -516,15 +519,25 @@ app.patch(
   wrap(async (req, res) => {
     const keys = Object.keys(req.body || {});
     const isClientCancelOnly = keys.length === 1 && keys[0] === 'status' && req.body.status === 'cancelled';
+    let authUser = null;
     if (!isClientCancelOnly) {
       const token = extractBearerToken(req);
       if (!token) {
         return res.status(401).json({ error: 'Debes iniciar sesión para modificar citas.' });
       }
       try {
-        verifyToken(token);
+        authUser = verifyToken(token);
       } catch {
         return res.status(401).json({ error: 'Sesión expirada o inválida.' });
+      }
+    }
+    if (authUser && authUser.role === 'barber' && authUser.barberId) {
+      const existingList = await repo.listAppointments({});
+      const target = existingList.find((a) => a.id === req.params.id);
+      if (target && target.barberId !== authUser.barberId) {
+        return res.status(403).json({
+          error: 'No tienes permisos para modificar citas de otro barbero.',
+        });
       }
     }
     const updated = await repo.updateAppointment(req.params.id, req.body);
@@ -665,6 +678,188 @@ app.get(
       byBarber,
       byPaymentMethod,
       transactions: active,
+    });
+  })
+);
+
+// Executive Reports (Admin ONLY)
+app.get(
+  '/api/reports/executive',
+  requireAuth,
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    const today = getBogotaDateStr(0);
+    const from = String(req.query.from || `${today.slice(0, 7)}-01`);
+    const to = String(req.query.to || today);
+    const barberId = String(req.query.barberId || 'all');
+
+    const all = await repo.listAppointments({
+      barberId: barberId !== 'all' ? barberId : undefined,
+    });
+    const inRange = all.filter((a) => a.date >= from && a.date <= to);
+    const active = inRange.filter((a) => a.status !== 'cancelled');
+    const completed = active.filter((a) => a.status === 'completed');
+    const preConfirmed = active.filter((a) => a.status === 'pre_confirmed');
+    const cancelled = inRange.filter((a) => a.status === 'cancelled');
+
+    const totalRevenue = active.reduce((s, a) => s + Number(a.price || 0), 0);
+    const completedRevenue = completed.reduce((s, a) => s + Number(a.price || 0), 0);
+    const depositsCollected = active
+      .filter((a) => a.depositPaid)
+      .reduce((s, a) => s + Number(a.depositAmount || 0), 0);
+    const pendingDeposits = active
+      .filter((a) => a.depositRequired && !a.depositPaid)
+      .reduce((s, a) => s + Number(a.depositAmount || 0), 0);
+
+    // Unique & returning clients in period
+    const clientVisits = new Map();
+    for (const a of active) {
+      const key =
+        (a.clientDocument || '').trim() ||
+        (a.clientPhone || '').replace(/\D/g, '') ||
+        a.clientName.toLowerCase();
+      const cur = clientVisits.get(key) || {
+        clientName: a.clientName,
+        clientPhone: a.clientPhone,
+        clientDocument: a.clientDocument || '',
+        visits: 0,
+        totalSpent: 0,
+      };
+      cur.visits += 1;
+      cur.totalSpent += Number(a.price || 0);
+      clientVisits.set(key, cur);
+    }
+    const clientList = Array.from(clientVisits.values());
+    const uniqueClients = clientList.length;
+    const returningClients = clientList.filter((c) => c.visits > 1).length;
+    const topClients = clientList
+      .sort((a, b) => b.totalSpent - a.totalSpent || b.visits - a.visits)
+      .slice(0, 15);
+
+    // Ranking by service
+    const serviceMap = new Map();
+    for (const a of active) {
+      const key = a.serviceName || 'Servicio';
+      const cur = serviceMap.get(key) || {
+        serviceName: key,
+        count: 0,
+        completed: 0,
+        revenue: 0,
+      };
+      cur.count += 1;
+      if (a.status === 'completed') cur.completed += 1;
+      cur.revenue += Number(a.price || 0);
+      serviceMap.set(key, cur);
+    }
+    const byService = Array.from(serviceMap.values())
+      .map((s) => ({
+        ...s,
+        sharePct: totalRevenue > 0 ? Math.round((s.revenue / totalRevenue) * 100) : 0,
+      }))
+      .sort((a, b) => b.revenue - a.revenue);
+
+    // Performance by barber (includes cancellations for completion rate)
+    const barberMap = new Map();
+    for (const a of inRange) {
+      const cur = barberMap.get(a.barberId) || {
+        barberId: a.barberId,
+        barberName: a.barberName,
+        total: 0,
+        active: 0,
+        completed: 0,
+        cancelled: 0,
+        revenue: 0,
+      };
+      cur.total += 1;
+      if (a.status === 'cancelled') {
+        cur.cancelled += 1;
+      } else {
+        cur.active += 1;
+        cur.revenue += Number(a.price || 0);
+        if (a.status === 'completed') cur.completed += 1;
+      }
+      barberMap.set(a.barberId, cur);
+    }
+    const byBarber = Array.from(barberMap.values())
+      .map((b) => ({
+        ...b,
+        completionRate: b.total > 0 ? Math.round((b.completed / b.total) * 100) : 0,
+        averageTicket: b.active > 0 ? Math.round(b.revenue / b.active) : 0,
+      }))
+      .sort((a, b) => b.revenue - a.revenue);
+
+    // Peak hours demand
+    const hourMap = new Map();
+    for (const a of active) {
+      const cur = hourMap.get(a.time) || { time: a.time, count: 0, revenue: 0 };
+      cur.count += 1;
+      cur.revenue += Number(a.price || 0);
+      hourMap.set(a.time, cur);
+    }
+    const byHour = Array.from(hourMap.values()).sort((a, b) => b.count - a.count);
+
+    // Daily trend
+    const dayMap = new Map();
+    for (const a of inRange) {
+      const cur = dayMap.get(a.date) || {
+        date: a.date,
+        active: 0,
+        completed: 0,
+        cancelled: 0,
+        revenue: 0,
+      };
+      if (a.status === 'cancelled') {
+        cur.cancelled += 1;
+      } else {
+        cur.active += 1;
+        cur.revenue += Number(a.price || 0);
+        if (a.status === 'completed') cur.completed += 1;
+      }
+      dayMap.set(a.date, cur);
+    }
+    const byDay = Array.from(dayMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+
+    // Payment methods
+    const payMap = new Map();
+    for (const a of active) {
+      const label = a.paymentAccountLabel?.trim() || 'Efectivo / En sitio';
+      const cur = payMap.get(label) || { label, count: 0, deposits: 0, total: 0 };
+      cur.count += 1;
+      if (a.depositPaid) cur.deposits += Number(a.depositAmount || 0);
+      cur.total += Number(a.price || 0);
+      payMap.set(label, cur);
+    }
+    const byPaymentMethod = Array.from(payMap.values()).sort((a, b) => b.total - a.total);
+
+    res.json({
+      from,
+      to,
+      barberId,
+      generatedAt: new Date().toISOString(),
+      summary: {
+        totalAppointments: inRange.length,
+        activeAppointments: active.length,
+        completedAppointments: completed.length,
+        preConfirmedAppointments: preConfirmed.length,
+        cancelledAppointments: cancelled.length,
+        completionRate:
+          inRange.length > 0 ? Math.round((completed.length / inRange.length) * 100) : 0,
+        cancellationRate:
+          inRange.length > 0 ? Math.round((cancelled.length / inRange.length) * 100) : 0,
+        totalRevenue,
+        completedRevenue,
+        depositsCollected,
+        pendingDeposits,
+        averageTicket: active.length > 0 ? Math.round(totalRevenue / active.length) : 0,
+        uniqueClients,
+        returningClients,
+      },
+      byService,
+      byBarber,
+      byHour,
+      byDay,
+      byPaymentMethod,
+      topClients,
     });
   })
 );

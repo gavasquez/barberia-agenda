@@ -39,6 +39,10 @@ export function UsersModule({ barbers, onNotify }: Props) {
   const [pwdError, setPwdError] = useState('');
 
   const loadUsers = useCallback(async () => {
+    if (currentUser?.role !== 'admin') {
+      setLoading(false);
+      return;
+    }
     if (!token || token === 'static-demo-token') {
       setIsStaticDemo(true);
       setLoading(false);
@@ -61,7 +65,7 @@ export function UsersModule({ barbers, onNotify }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, currentUser?.role]);
 
   useEffect(() => {
     loadUsers();
@@ -91,6 +95,20 @@ export function UsersModule({ barbers, onNotify }: Props) {
       barberId: barbers[0]?.id || '',
     });
     onNotify('Usuario creado');
+    loadUsers();
+  };
+
+  const handleChangeUserBarber = async (u: ManagedUser, barberId: string) => {
+    if (!token) return;
+    await fetch(`/api/users/${u.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ barberId: barberId || null }),
+    });
+    onNotify('Barbero asociado actualizado');
     loadUsers();
   };
 
@@ -237,7 +255,22 @@ export function UsersModule({ barbers, onNotify }: Props) {
                     </div>
 
                     {u.id !== currentUser.id && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {u.role === 'barber' && (
+                          <select
+                            value={u.barberId || ''}
+                            onChange={(e) => handleChangeUserBarber(u, e.target.value)}
+                            className="px-2 py-1 text-[11px] border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 rounded-lg"
+                            title="Cambiar barbero asociado"
+                          >
+                            <option value="">Sin barbero...</option>
+                            {barbers.map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleToggleActive(u)}

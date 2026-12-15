@@ -69,14 +69,20 @@ export function AvailabilityImageModule({
     }
 
     const startY = format === 'story' ? 450 : 345;
+    const allSlots = dayAvailability?.slots || [];
+    const isAllPast = allSlots.length > 0 && allSlots.every((s) => s.status === 'past' || s.status === 'lunch');
     if (dayAvailability?.isClosedDay) {
       ctx.fillStyle = '#a1a1aa';
       ctx.font = '700 44px Inter, sans-serif';
       ctx.fillText('Día cerrado', W / 2, H / 2);
+    } else if (isAllPast) {
+      ctx.fillStyle = '#a1a1aa';
+      ctx.font = '800 44px Inter, sans-serif';
+      ctx.fillText('FECHA SIN CUPOS (PASADA)', W / 2, H / 2);
     } else if (availableSlots.length === 0) {
       ctx.fillStyle = '#fb7185';
       ctx.font = '800 48px Inter, sans-serif';
-      ctx.fillText('AGENDA LLENA HOY', W / 2, H / 2);
+      ctx.fillText('AGENDA LLENA', W / 2, H / 2);
     } else {
       const cols = format === 'story' ? 2 : 3;
       const boxW = format === 'story' ? 420 : 290;

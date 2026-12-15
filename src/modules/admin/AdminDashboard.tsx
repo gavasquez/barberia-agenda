@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   CreditCard,
+  FileSpreadsheet,
   Image as ImageIcon,
   Lock,
   LogOut,
@@ -32,12 +33,14 @@ import { AccountingModule } from '../accounting/AccountingModule';
 import { BarbersModule } from '../barbers/BarbersModule';
 import { ClientsModule } from '../clients/ClientsModule';
 import { PaymentsModule } from '../payments/PaymentsModule';
+import { ReportsModule } from '../reports/ReportsModule';
 import { SettingsModule } from '../settings/SettingsModule';
 import { UsersModule } from '../users/UsersModule';
 import { AvailabilityImageModule } from './components/AvailabilityImageModule';
 
 type AdminTab =
   | 'agenda'
+  | 'reports'
   | 'accounting'
   | 'clients'
   | 'barbers'
@@ -59,8 +62,19 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
   const { user } = useAuth();
   const { business, barbers, paymentAccounts, services, today } = config;
 
+  const isAdminRole = user?.role === 'admin';
   const isBarberRole = user?.role === 'barber';
+  const canViewClients = user?.role === 'admin' || user?.role === 'receptionist';
   const lockedBarberId = isBarberRole ? user?.barberId || barbers[0]?.id || null : null;
+
+  const roleDisplayName =
+    user?.role === 'admin'
+      ? 'Administrador'
+      : user?.role === 'receptionist'
+      ? 'Recepcionista'
+      : user?.role === 'barber'
+      ? 'Barbero'
+      : 'Usuario';
 
   const [tab, setTab] = useState<AdminTab>('agenda');
   const [selectedDate, setSelectedDate] = useState(today);
@@ -80,14 +94,21 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
 
   const [showManualModal, setShowManualModal] = useState(false);
   const [manualForm, setManualForm] = useState({
+    clientDocument: '',
     clientName: '',
     clientPhone: '',
     serviceId: services[0]?.id || '',
-    barberId: barbers[0]?.id || 'any',
+    barberId: lockedBarberId || barbers[0]?.id || 'any',
     time: '',
     notes: '',
     markPaid: true,
   });
+
+  useEffect(() => {
+    if (lockedBarberId) {
+      setManualForm((prev) => ({ ...prev, barberId: lockedBarberId }));
+    }
+  }, [lockedBarberId]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -178,7 +199,8 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
           date: selectedDate,
           time: manualForm.time,
           serviceId: manualForm.serviceId || services[0]?.id,
-          barberId: manualForm.barberId,
+          barberId: lockedBarberId || manualForm.barberId,
+          clientDocument: manualForm.clientDocument.trim() || undefined,
           clientName: manualForm.clientName,
           clientPhone: manualForm.clientPhone || 'Presencial',
           notes: manualForm.notes || 'Cita manual',
@@ -187,7 +209,14 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         business
       );
       setShowManualModal(false);
-      setManualForm({ ...manualForm, clientName: '', clientPhone: '', time: '', notes: '' });
+      setManualForm({
+        ...manualForm,
+        clientDocument: '',
+        clientName: '',
+        clientPhone: '',
+        time: '',
+        notes: '',
+      });
       showToast('Cita manual agendada');
       loadDayData();
     } catch (err) {
@@ -202,6 +231,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     roles: Array<'admin' | 'barber' | 'receptionist' | 'client'>;
   }[] = [
     { id: 'agenda', label: isBarberRole ? 'Mi Agenda' : 'Agenda', icon: Calendar, roles: ['admin', 'barber', 'receptionist'] },
+    { id: 'reports', label: 'Reportes', icon: FileSpreadsheet, roles: ['admin'] },
     { id: 'accounting', label: isBarberRole ? 'Mis Ingresos' : 'Contabilidad', icon: BarChart3, roles: ['admin', 'barber', 'receptionist'] },
     { id: 'clients', label: 'Clientes', icon: Users, roles: ['admin', 'receptionist'] },
     { id: 'barbers', label: 'Barberos', icon: Scissors, roles: ['admin'] },
@@ -209,12 +239,18 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     { id: 'schedule', label: isBarberRole ? 'Mis Bloqueos' : 'Bloqueos', icon: Lock, roles: ['admin', 'barber', 'receptionist'] },
     { id: 'image', label: 'Imagen Estados', icon: ImageIcon, roles: ['admin', 'barber', 'receptionist'] },
     { id: 'settings', label: 'Negocio y Footer', icon: Settings, roles: ['admin'] },
-    { id: 'users', label: isBarberRole ? 'Mi Clave' : 'Usuarios y Clave', icon: Shield, roles: ['admin', 'barber', 'receptionist'] },
+    { id: 'users', label: isAdminRole ? 'Usuarios y Clave' : 'Mi Clave', icon: Shield, roles: ['admin', 'barber', 'receptionist'] },
   ];
 
   const navItems = allNavItems.filter((item) =>
     user?.role ? item.roles.includes(user.role) : true
   );
+
+  useEffect(() => {
+    if (navItems.length > 0 && !navItems.some((item) => item.id === tab)) {
+      setTab(navItems[0].id);
+    }
+  }, [navItems, tab]);
 
   const filteredAppointments = appointments.filter((a) => {
     if (statusFilter !== 'all' && a.status !== statusFilter) return false;
@@ -249,7 +285,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-              Panel Administrador
+              Panel {roleDisplayName}
             </span>
             {realtimeConnected && (
               <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
@@ -261,7 +297,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
           <h1 className="text-lg sm:text-xl font-extrabold mt-0.5">{business.name}</h1>
           {user && (
             <div className="text-[11px] text-zinc-400 mt-0.5">
-              Sesión: <strong className="text-zinc-200">{user.name}</strong> ({user.role})
+              Sesión: <strong className="text-zinc-200">{user.name}</strong> · {roleDisplayName}
             </div>
           )}
         </div>
@@ -536,6 +572,10 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         </div>
       )}
 
+      {tab === 'reports' && isAdminRole && (
+        <ReportsModule business={business} today={today} barbers={barbers} />
+      )}
+
       {tab === 'accounting' && (
         <AccountingModule
           today={today}
@@ -544,11 +584,11 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         />
       )}
 
-      {tab === 'clients' && !isBarberRole && (
+      {tab === 'clients' && canViewClients && (
         <ClientsModule business={business} onNotify={showToast} />
       )}
 
-      {tab === 'barbers' && (
+      {tab === 'barbers' && isAdminRole && (
         <BarbersModule
           barbers={barbers}
           onChanged={onConfigChanged}
@@ -556,7 +596,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         />
       )}
 
-      {tab === 'payments' && (
+      {tab === 'payments' && isAdminRole && (
         <PaymentsModule
           business={business}
           paymentAccounts={paymentAccounts}
@@ -576,7 +616,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                 Haz clic en una hora para bloquearla o liberarla.
               </p>
             </div>
-            {!isBarberRole && (
+            {isAdminRole && (
               <button
                 type="button"
                 onClick={handleToggleClosedDay}
@@ -648,7 +688,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         />
       )}
 
-      {tab === 'settings' && (
+      {tab === 'settings' && isAdminRole && (
         <SettingsModule
           business={business}
           services={services}
@@ -671,6 +711,13 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
             </h3>
             <input
               type="text"
+              value={manualForm.clientDocument}
+              onChange={(e) => setManualForm({ ...manualForm, clientDocument: e.target.value })}
+              placeholder="Documento / Cédula (opcional)"
+              className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+            />
+            <input
+              type="text"
               required
               value={manualForm.clientName}
               onChange={(e) => setManualForm({ ...manualForm, clientName: e.target.value })}
@@ -685,17 +732,23 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
               className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
             />
             <div className="grid grid-cols-2 gap-2">
-              <select
-                value={manualForm.barberId}
-                onChange={(e) => setManualForm({ ...manualForm, barberId: e.target.value })}
-                className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
-              >
-                {barbers.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
+              {isBarberRole ? (
+                <div className="px-3 py-2 text-sm border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 rounded-xl font-semibold truncate">
+                  {selectedBarberName}
+                </div>
+              ) : (
+                <select
+                  value={manualForm.barberId}
+                  onChange={(e) => setManualForm({ ...manualForm, barberId: e.target.value })}
+                  className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                >
+                  {barbers.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select
                 value={manualForm.serviceId}
                 onChange={(e) => setManualForm({ ...manualForm, serviceId: e.target.value })}
