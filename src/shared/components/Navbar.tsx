@@ -4,12 +4,15 @@ import { useTheme } from '../../context/ThemeContext';
 
 interface Props {
   businessName: string;
+  logoUrl?: string;
   mode: 'client' | 'admin';
   onSelectClient: () => void;
   onSelectAdmin: () => void;
 }
 
-export function Navbar({ businessName, mode, onSelectClient, onSelectAdmin }: Props) {
+const DEFAULT_LOGO_URL = `${import.meta.env.BASE_URL}barber-logo.svg`;
+
+export function Navbar({ businessName, logoUrl, mode, onSelectClient, onSelectAdmin }: Props) {
   const { theme, toggleTheme } = useTheme();
 
   return (
@@ -20,8 +23,15 @@ export function Navbar({ businessName, mode, onSelectClient, onSelectAdmin }: Pr
           onClick={onSelectClient}
           className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
         >
-          <div className="w-9 h-9 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 flex items-center justify-center shrink-0 shadow-xs">
-            <Scissors className="w-4 h-4" />
+          <div className="w-9 h-9 rounded-xl bg-zinc-900 dark:bg-zinc-900 border border-amber-500/40 overflow-hidden flex items-center justify-center shrink-0 shadow-xs">
+            <img
+              src={logoUrl?.trim() || DEFAULT_LOGO_URL}
+              alt={businessName}
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).src = DEFAULT_LOGO_URL;
+              }}
+            />
           </div>
           <div className="leading-tight truncate">
             <div className="text-sm font-extrabold text-zinc-900 dark:text-zinc-100 truncate">

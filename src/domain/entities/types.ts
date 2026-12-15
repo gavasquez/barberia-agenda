@@ -31,6 +31,7 @@ export interface BusinessConfig {
   facebook: string;
   tiktok: string;
   footerNote: string;
+  logoUrl?: string;
   heroImageUrl: string;
   openTime: string;
   closeTime: string;

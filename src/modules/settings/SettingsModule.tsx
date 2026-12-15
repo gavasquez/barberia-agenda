@@ -12,6 +12,40 @@ interface Props {
   onNotify: (msg: string) => void;
 }
 
+const DEFAULT_LOGO_URL = `${import.meta.env.BASE_URL}barber-logo.svg`;
+
+function compressLogoToDataUrl(file: File, maxSize = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (file.type === 'image/svg+xml') {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const w = Math.max(32, Math.round(img.width * scale));
+        const h = Math.max(32, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('No se pudo procesar el logo'));
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.onerror = () => reject(new Error('Archivo de imagen inválido'));
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function SettingsModule({ business, services, onChanged, onNotify }: Props) {
   const { configService } = useAppServices();
   const [form, setForm] = useState<BusinessConfig>(business);
@@ -28,6 +62,24 @@ export function SettingsModule({ business, services, onChanged, onNotify }: Prop
     await configService.updateBusiness(form);
     await onChanged();
     onNotify('Configuración del negocio y footer guardada');
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      onNotify('El logo debe pesar menos de 3 MB');
+      return;
+    }
+    try {
+      const dataUrl = await compressLogoToDataUrl(file);
+      setForm((prev) => ({ ...prev, logoUrl: dataUrl }));
+      onNotify('Logo cargado — haz clic en Guardar cambios para aplicarlo');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'No se pudo cargar el logo');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleHeroUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -73,6 +125,50 @@ export function SettingsModule({ business, services, onChanged, onNotify }: Prop
         onSubmit={handleSaveBusiness}
         className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-6"
       >
+        {/* LOGO & FAVICON */}
+        <div className="space-y-2.5 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+          <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+            <ImageIcon className="w-4 h-4" />
+            Logo de la barbería (Encabezado, Footer y Pestaña del navegador)
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="w-16 h-16 rounded-2xl bg-zinc-950 border border-amber-500/40 overflow-hidden flex items-center justify-center shrink-0">
+              <img
+                src={form.logoUrl?.trim() || DEFAULT_LOGO_URL}
+                alt="Logo de la barbería"
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = DEFAULT_LOGO_URL;
+                }}
+              />
+            </div>
+            <div className="flex-1 min-w-[220px] flex flex-wrap gap-2">
+              <input
+                type="text"
+                value={form.logoUrl || ''}
+                onChange={(e) => setForm({ ...form, logoUrl: e.target.value })}
+                placeholder="Pega URL del logo o sube un archivo PNG/SVG/JPG..."
+                className="flex-1 min-w-[200px] px-3 py-2 text-xs border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+              <label className="px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-xs font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                Subir logo
+                <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
+              </label>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, logoUrl: '' })}
+                className="px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-600 dark:text-zinc-300 cursor-pointer"
+              >
+                Por defecto
+              </button>
+            </div>
+          </div>
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            Al guardar, el logo se actualiza automáticamente en la barra superior, el pie de página y el ícono de la pestaña del navegador (favicon).
+          </p>
+        </div>
+
         {/* HERO IMAGE */}
         <div className="space-y-2.5">
           <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">

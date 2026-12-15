@@ -38,6 +38,7 @@ model BusinessConfig {
   facebook               String   @default("")
   tiktok                 String   @default("")
   footerNote             String   @default("")
+  logoUrl                String   @default("")
   heroImageUrl           String   @default("")
   openTime               String   @default("09:00")
   closeTime              String   @default("20:00")

@@ -8,6 +8,25 @@ import { BookingPage } from './modules/booking/BookingPage';
 import { Footer } from './shared/components/Footer';
 import { Navbar } from './shared/components/Navbar';
 
+const DEFAULT_LOGO_URL = `${import.meta.env.BASE_URL}barber-logo.svg`;
+
+function applyFavicon(href: string) {
+  let link = document.querySelector<HTMLLinkElement>("link[rel*='icon']");
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    document.head.appendChild(link);
+  }
+  link.href = href;
+  if (href.endsWith('.svg') || href.startsWith('data:image/svg')) {
+    link.type = 'image/svg+xml';
+  } else if (href.startsWith('data:image/png') || href.toLowerCase().includes('.png')) {
+    link.type = 'image/png';
+  } else {
+    link.removeAttribute('type');
+  }
+}
+
 export default function App() {
   const { configService, realtimeClient } = useAppServices();
   const { user, login, logout } = useAuth();
@@ -27,6 +46,7 @@ export default function App() {
       if (snapshot.business?.name) {
         document.title = `${snapshot.business.name} — Agendamiento`;
       }
+      applyFavicon(snapshot.business?.logoUrl?.trim() || DEFAULT_LOGO_URL);
     } finally {
       setLoading(false);
     }
@@ -82,6 +102,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 transition-colors duration-200">
       <Navbar
         businessName={config.business.name}
+        logoUrl={config.business.logoUrl}
         mode={mode}
         onSelectClient={() => setMode('client')}
         onSelectAdmin={handleOpenAdmin}

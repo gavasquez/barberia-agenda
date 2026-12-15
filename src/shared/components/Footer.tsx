@@ -16,6 +16,8 @@ interface Props {
   business: BusinessConfig;
 }
 
+const DEFAULT_LOGO_URL = `${import.meta.env.BASE_URL}barber-logo.svg`;
+
 export function Footer({ business }: Props) {
   return (
     <footer className="w-full border-t border-zinc-200 dark:border-zinc-800/90 bg-zinc-100 dark:bg-zinc-950 text-zinc-700 dark:text-zinc-300 transition-colors">
@@ -23,8 +25,15 @@ export function Footer({ business }: Props) {
         {/* Brand column */}
         <div className="space-y-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 flex items-center justify-center shrink-0">
-              <Scissors className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-amber-500/40 overflow-hidden flex items-center justify-center shrink-0">
+              <img
+                src={business.logoUrl?.trim() || DEFAULT_LOGO_URL}
+                alt={business.name}
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).src = DEFAULT_LOGO_URL;
+                }}
+              />
             </div>
             <span className="text-lg font-extrabold text-zinc-900 dark:text-white tracking-tight">
               {business.name}

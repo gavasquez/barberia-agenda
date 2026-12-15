@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#09090B"/>
+  <rect x="6" y="6" width="116" height="116" rx="22" stroke="#F59E0B" stroke-width="4"/>
+  <circle cx="64" cy="64" r="42" stroke="#F59E0B" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="5 5"/>
+  <!-- Crossed Barber Scissors -->
+  <g stroke="#F59E0B" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="40" cy="88" r="10" fill="#18181B"/>
+    <circle cx="88" cy="88" r="10" fill="#18181B"/>
+    <path d="M47 80L86 32"/>
+    <path d="M81 80L42 32"/>
+  </g>
+  <circle cx="64" cy="59" r="4.5" fill="#FDE68A"/>
+  <!-- Top crown/accent -->
+  <path d="M52 24L64 16L76 24" stroke="#F59E0B" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
