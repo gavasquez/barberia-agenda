@@ -46,6 +46,10 @@ export class ConfigService {
     return this.repo.createService(input);
   }
 
+  updateService(id: string, patch: Partial<ServiceItem>): Promise<ServiceItem> {
+    return this.repo.updateService(id, patch);
+  }
+
   deleteService(id: string): Promise<void> {
     return this.repo.deleteService(id);
   }
