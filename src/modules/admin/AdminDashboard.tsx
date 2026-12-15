@@ -37,7 +37,8 @@ interface Props {
 }
 
 export function AdminDashboard({ config, onConfigChanged }: Props) {
-  const { bookingService, configService, whatsappChannel } = useAppServices();
+  const { bookingService, configService, whatsappChannel, realtimeClient, realtimeConnected } =
+    useAppServices();
   const { business, barbers, paymentAccounts, services, today } = config;
 
   const [tab, setTab] = useState<AdminTab>('agenda');
@@ -85,6 +86,12 @@ export function AdminDashboard({ config, onConfigChanged }: Props) {
   useEffect(() => {
     loadDayData();
   }, [loadDayData]);
+
+  useEffect(() => {
+    return realtimeClient.onAvailabilityUpdate(() => {
+      loadDayData();
+    });
+  }, [realtimeClient, loadDayData]);
 
   const activeApts = appointments.filter((a) => a.status !== 'cancelled');
   const preConfirmedApts = activeApts.filter((a) => a.status === 'pre_confirmed');
@@ -173,18 +180,26 @@ export function AdminDashboard({ config, onConfigChanged }: Props) {
       )}
 
       {/* HEADER */}
-      <div className="bg-zinc-900 dark:bg-zinc-900 border border-zinc-800 text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-zinc-900 dark:bg-zinc-900 border border-zinc-800 text-white rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-            Panel Administrador · Arquitectura Modular
-          </span>
-          <h1 className="text-xl font-extrabold mt-0.5">{business.name}</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+              Panel Administrador
+            </span>
+            {realtimeConnected && (
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                En vivo
+              </span>
+            )}
+          </div>
+          <h1 className="text-lg sm:text-xl font-extrabold mt-0.5">{business.name}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <select
             value={filterBarberId}
             onChange={(e) => setFilterBarberId(e.target.value)}
-            className="bg-zinc-950 border border-zinc-700 text-white text-xs font-semibold rounded-xl px-3 py-2"
+            className="flex-1 sm:flex-none bg-zinc-950 border border-zinc-700 text-white text-xs font-semibold rounded-xl px-3 py-2.5 min-h-[40px]"
           >
             <option value="all">Todos los barberos</option>
             {barbers.map((b) => (
@@ -197,12 +212,12 @@ export function AdminDashboard({ config, onConfigChanged }: Props) {
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="bg-zinc-950 border border-zinc-700 text-white text-xs font-semibold rounded-xl px-3 py-2"
+            className="flex-1 sm:flex-none bg-zinc-950 border border-zinc-700 text-white text-xs font-semibold rounded-xl px-3 py-2.5 min-h-[40px]"
           />
           <button
             type="button"
             onClick={loadDayData}
-            className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+            className="p-2.5 min-h-[40px] rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>

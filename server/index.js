@@ -1,4 +1,6 @@
 import express from 'express';
+import http from 'http';
+import { Server as SocketIOServer } from 'socket.io';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
@@ -13,7 +15,101 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+const httpServer = http.createServer(app);
+const io = new SocketIOServer(httpServer, {
+  cors: { origin: '*', methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+});
+
 const PORT = process.env.PORT || 3001;
+const HOLD_TTL_MS = 5 * 60 * 1000; // 5 minutes temporary soft-lock
+
+/**
+ * In-memory temporary slot holds while a client is completing pre-confirmation.
+ * Key: `${date}__${barberId}__${time}`
+ */
+const slotHolds = new Map();
+
+function pruneExpiredHolds() {
+  const now = Date.now();
+  const changedDates = new Set();
+  for (const [key, hold] of slotHolds.entries()) {
+    if (hold.expiresAt <= now) {
+      slotHolds.delete(key);
+      changedDates.add(hold.date);
+    }
+  }
+  for (const date of changedDates) {
+    io.emit('availability:updated', { date, reason: 'hold_expired' });
+  }
+}
+
+setInterval(pruneExpiredHolds, 15000);
+
+function emitAvailability(date, barberId = 'any', reason = 'updated') {
+  io.emit('availability:updated', { date, barberId, reason, ts: Date.now() });
+}
+
+function emitConfig(reason = 'config_updated') {
+  io.emit('config:updated', { reason, ts: Date.now() });
+}
+
+function applyHoldsToData(data, excludeSocketId = '') {
+  pruneExpiredHolds();
+  if (slotHolds.size === 0) return data;
+
+  const clonedBlocked = { ...data.blockedSlots };
+  for (const hold of slotHolds.values()) {
+    if (excludeSocketId && hold.socketId === excludeSocketId) continue;
+    const key = `${hold.date}__${hold.barberId}`;
+    const existing = clonedBlocked[key] ? [...clonedBlocked[key]] : [];
+    if (!existing.includes(hold.time)) existing.push(hold.time);
+    clonedBlocked[key] = existing;
+  }
+  return { ...data, blockedSlots: clonedBlocked };
+}
+
+io.on('connection', (socket) => {
+  socket.emit('realtime:ready', { socketId: socket.id });
+
+  socket.on('slot:hold', ({ date, barberId = 'any', time } = {}) => {
+    if (!date || !time) return;
+    // Release any previous hold by this socket first
+    for (const [key, hold] of slotHolds.entries()) {
+      if (hold.socketId === socket.id) {
+        slotHolds.delete(key);
+        emitAvailability(hold.date, hold.barberId, 'hold_released');
+      }
+    }
+    const targetBarber = barberId === 'any' ? 'all' : barberId;
+    const key = `${date}__${targetBarber}__${time}`;
+    slotHolds.set(key, {
+      socketId: socket.id,
+      date,
+      barberId: targetBarber,
+      time,
+      expiresAt: Date.now() + HOLD_TTL_MS,
+    });
+    emitAvailability(date, targetBarber, 'slot_held');
+  });
+
+  socket.on('slot:release', () => {
+    for (const [key, hold] of slotHolds.entries()) {
+      if (hold.socketId === socket.id) {
+        slotHolds.delete(key);
+        emitAvailability(hold.date, hold.barberId, 'hold_released');
+      }
+    }
+  });
+
+  socket.on('disconnect', () => {
+    for (const [key, hold] of slotHolds.entries()) {
+      if (hold.socketId === socket.id) {
+        slotHolds.delete(key);
+        emitAvailability(hold.date, hold.barberId, 'hold_released');
+      }
+    }
+  });
+});
 
 app.use(cors());
 app.use(express.json({ limit: '5mb' }));
@@ -34,6 +130,7 @@ app.put('/api/config', (req, res) => {
   const data = loadData();
   data.business = { ...data.business, ...req.body };
   saveData(data);
+  emitConfig('business_updated');
   res.json({ business: data.business });
 });
 
@@ -54,6 +151,7 @@ app.post('/api/barbers', (req, res) => {
   };
   data.barbers.push(barber);
   saveData(data);
+  emitConfig('barber_created');
   res.status(201).json(barber);
 });
 
@@ -63,6 +161,7 @@ app.put('/api/barbers/:id', (req, res) => {
   if (idx === -1) return res.status(404).json({ error: 'Barbero no encontrado.' });
   data.barbers[idx] = { ...data.barbers[idx], ...req.body };
   saveData(data);
+  emitConfig('barber_updated');
   res.json(data.barbers[idx]);
 });
 
@@ -70,6 +169,7 @@ app.delete('/api/barbers/:id', (req, res) => {
   const data = loadData();
   data.barbers = data.barbers.filter((b) => b.id !== req.params.id);
   saveData(data);
+  emitConfig('barber_deleted');
   res.json({ ok: true });
 });
 
@@ -91,6 +191,7 @@ app.post('/api/payment-accounts', (req, res) => {
   };
   data.paymentAccounts.push(account);
   saveData(data);
+  emitConfig('account_created');
   res.status(201).json(account);
 });
 
@@ -100,6 +201,7 @@ app.put('/api/payment-accounts/:id', (req, res) => {
   if (idx === -1) return res.status(404).json({ error: 'Cuenta no encontrada.' });
   data.paymentAccounts[idx] = { ...data.paymentAccounts[idx], ...req.body };
   saveData(data);
+  emitConfig('account_updated');
   res.json(data.paymentAccounts[idx]);
 });
 
@@ -107,6 +209,7 @@ app.delete('/api/payment-accounts/:id', (req, res) => {
   const data = loadData();
   data.paymentAccounts = data.paymentAccounts.filter((p) => p.id !== req.params.id);
   saveData(data);
+  emitConfig('account_deleted');
   res.json({ ok: true });
 });
 
@@ -128,6 +231,7 @@ app.post('/api/services', (req, res) => {
   };
   data.services.push(newService);
   saveData(data);
+  emitConfig('service_created');
   res.status(201).json(newService);
 });
 
@@ -137,6 +241,7 @@ app.put('/api/services/:id', (req, res) => {
   if (idx === -1) return res.status(404).json({ error: 'Servicio no encontrado.' });
   data.services[idx] = { ...data.services[idx], ...req.body };
   saveData(data);
+  emitConfig('service_updated');
   res.json(data.services[idx]);
 });
 
@@ -144,12 +249,15 @@ app.delete('/api/services/:id', (req, res) => {
   const data = loadData();
   data.services = data.services.filter((s) => s.id !== req.params.id);
   saveData(data);
+  emitConfig('service_deleted');
   res.json({ ok: true });
 });
 
-// Availability
+// Availability (includes active temporary holds from other sockets)
 app.get('/api/availability', (req, res) => {
-  const data = loadData();
+  const raw = loadData();
+  const socketId = req.headers['x-socket-id'] || '';
+  const data = applyHoldsToData(raw, String(socketId));
   const date = req.query.date || getBogotaDateStr(0);
   const serviceId = req.query.serviceId;
   const barberId = req.query.barberId || 'any';
@@ -160,7 +268,9 @@ app.get('/api/availability', (req, res) => {
 });
 
 app.get('/api/availability/days', (req, res) => {
-  const data = loadData();
+  const raw = loadData();
+  const socketId = req.headers['x-socket-id'] || '';
+  const data = applyHoldsToData(raw, String(socketId));
   const daysCount = Math.min(Number(req.query.days) || 14, 30);
   const serviceId = req.query.serviceId;
   const barberId = req.query.barberId || 'any';
@@ -283,6 +393,15 @@ app.post('/api/appointments', (req, res) => {
 
   data.appointments.push(appointment);
   saveData(data);
+
+  // Clear any temporary hold for this slot
+  for (const [key, hold] of slotHolds.entries()) {
+    if (hold.date === date && hold.time === time) {
+      slotHolds.delete(key);
+    }
+  }
+  emitAvailability(date, appointment.barberId, 'appointment_created');
+
   res.status(201).json(appointment);
 });
 
@@ -298,6 +417,7 @@ app.patch('/api/appointments/:id', (req, res) => {
     }
   }
   saveData(data);
+  emitAvailability(data.appointments[idx].date, data.appointments[idx].barberId, 'appointment_updated');
   res.json(data.appointments[idx]);
 });
 
@@ -318,6 +438,7 @@ app.post('/api/blocks/toggle', (req, res) => {
     data.blockedSlots[key].splice(idx, 1);
   }
   saveData(data);
+  emitAvailability(date, barberId, 'slot_block_toggled');
   res.json({ blockedSlots: data.blockedSlots[key] });
 });
 
@@ -333,11 +454,13 @@ app.post('/api/blocks/day', (req, res) => {
     data.closedDates.splice(idx, 1);
   }
   saveData(data);
+  emitAvailability(date, 'any', 'closed_day_toggled');
   res.json({ isClosedDay: idx === -1 });
 });
 
 app.post('/api/reset-demo', (req, res) => {
   const fresh = resetData();
+  emitConfig('demo_reset');
   res.json({ ok: true, business: fresh.business });
 });
 
@@ -350,6 +473,6 @@ if (fs.existsSync(distPath)) {
   });
 }
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Barberia Agenda server running on http://localhost:${PORT}`);
+httpServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`Barberia Agenda server + Socket.IO running on http://localhost:${PORT}`);
 });

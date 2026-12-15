@@ -44,7 +44,8 @@ interface Props {
 }
 
 export function BookingPage({ config, onBookingCreated }: Props) {
-  const { bookingService, paymentGateway, whatsappChannel } = useAppServices();
+  const { bookingService, paymentGateway, whatsappChannel, realtimeClient, realtimeConnected } =
+    useAppServices();
   const { business, barbers, paymentAccounts, services, today } = config;
 
   const activeServices = services.filter((s) => s.active !== false);
@@ -110,6 +111,27 @@ export function BookingPage({ config, onBookingCreated }: Props) {
       loadAvailability(selectedDate, selectedService.id, selectedBarberId);
     }
   }, [selectedService, selectedBarberId, selectedDate, step, loadAvailability]);
+
+  // Real-time Socket.IO subscription: refresh availability immediately when another client books/cancels/holds
+  useEffect(() => {
+    if (!selectedService || step < 3 || step >= 6) return;
+    return realtimeClient.onAvailabilityUpdate(() => {
+      loadAvailability(selectedDate, selectedService.id, selectedBarberId);
+    });
+  }, [realtimeClient, selectedService, selectedDate, selectedBarberId, step, loadAvailability]);
+
+  // Temporary slot hold while client completes Steps 4-5 (details / pre-confirmation)
+  useEffect(() => {
+    if ((step === 4 || step === 5) && selectedTime) {
+      realtimeClient.holdSlot(selectedDate, selectedBarberId, selectedTime);
+    } else {
+      realtimeClient.releaseSlot();
+    }
+  }, [step, selectedDate, selectedBarberId, selectedTime, realtimeClient]);
+
+  useEffect(() => {
+    return () => realtimeClient.releaseSlot();
+  }, [realtimeClient]);
 
   const scrollToBooking = () => {
     bookingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -233,8 +255,11 @@ export function BookingPage({ config, onBookingCreated }: Props) {
         { num: 4, label: 'Datos' },
       ];
 
+  const currentStepMeta = stepsMeta.find((s) => s.num === step);
+  const progressPct = Math.round((Math.min(step, stepsMeta.length) / stepsMeta.length) * 100);
+
   return (
-    <div className="w-full">
+    <div className={`w-full ${selectedService && step < 6 ? 'pb-24 lg:pb-0' : ''}`}>
       {/* FULL-WIDTH HERO */}
       <HeroBanner
         business={business}
@@ -297,8 +322,25 @@ export function BookingPage({ config, onBookingCreated }: Props) {
         <section ref={bookingRef} className="scroll-mt-24 grid lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-8 space-y-5">
             {step < 6 && (
-              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3.5 overflow-x-auto no-scrollbar">
-                <div className="flex items-center justify-between min-w-[400px]">
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3.5">
+                {/* Compact mobile progress header */}
+                <div className="sm:hidden space-y-2">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="text-zinc-900 dark:text-white">
+                      Paso {step} de {stepsMeta.length} · {currentStepMeta?.label}
+                    </span>
+                    <span className="text-amber-600 dark:text-amber-400">{progressPct}%</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                    <div
+                      style={{ width: `${progressPct}%` }}
+                      className="h-full bg-amber-500 rounded-full transition-all duration-300"
+                    />
+                  </div>
+                </div>
+
+                {/* Desktop horizontal stepper */}
+                <div className="hidden sm:flex items-center justify-between">
                   {stepsMeta.map((item, idx) => {
                     const active = step === item.num;
                     const done = step > item.num;
@@ -565,8 +607,8 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                   })}
                 </div>
 
-                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5">
-                  <div className="flex items-center justify-between mb-4">
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-5">
+                  <div className="flex items-center justify-between gap-2 mb-4">
                     <div>
                       <h3 className="text-sm font-bold text-zinc-900 dark:text-white capitalize">
                         {formatFullDate(selectedDate)}
@@ -578,7 +620,15 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                         </strong>
                       </p>
                     </div>
-                    <Calendar className="w-4 h-4 text-amber-500" />
+                    <div className="flex items-center gap-2">
+                      {realtimeConnected && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          En vivo
+                        </span>
+                      )}
+                      <Calendar className="w-4 h-4 text-amber-500 hidden sm:block" />
+                    </div>
                   </div>
 
                   {loadingSlots ? (
@@ -1091,6 +1141,42 @@ export function BookingPage({ config, onBookingCreated }: Props) {
           </aside>
         </section>
       </div>
+
+      {/* STICKY MOBILE BOTTOM SUMMARY BAR */}
+      {selectedService && depositCalc && step < 6 && (
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 px-4 py-3 shadow-2xl">
+          <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-zinc-900 dark:text-white truncate">
+                {selectedService.name}
+                {selectedTime ? ` · ${formatTime12h(selectedTime)}` : ''}
+              </div>
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                {selectedBarberObj ? selectedBarberObj.name : 'Cualquier barbero'} · Total{' '}
+                <strong className="text-zinc-900 dark:text-zinc-100">
+                  {formatCOP(depositCalc.totalAmount)}
+                </strong>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              {depositCalc.required ? (
+                <>
+                  <div className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                    Abono ({depositCalc.percentage}%)
+                  </div>
+                  <div className="text-sm font-black text-amber-600 dark:text-amber-400">
+                    {formatCOP(depositCalc.depositAmount)}
+                  </div>
+                </>
+              ) : (
+                <div className="text-sm font-black text-zinc-900 dark:text-amber-400">
+                  {formatCOP(depositCalc.totalAmount)}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {showLookup && (
         <BookingLookupModal

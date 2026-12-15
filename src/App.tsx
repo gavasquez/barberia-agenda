@@ -8,7 +8,7 @@ import { Footer } from './shared/components/Footer';
 import { Navbar } from './shared/components/Navbar';
 
 export default function App() {
-  const { configService } = useAppServices();
+  const { configService, realtimeClient } = useAppServices();
   const [mode, setMode] = useState<'client' | 'admin'>('client');
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -31,7 +31,10 @@ export default function App() {
 
   useEffect(() => {
     loadConfig();
-  }, [loadConfig]);
+    return realtimeClient.onConfigUpdate(() => {
+      loadConfig();
+    });
+  }, [loadConfig, realtimeClient]);
 
   const handleOpenAdmin = () => {
     if (adminUnlocked || !config?.business?.adminPin) {

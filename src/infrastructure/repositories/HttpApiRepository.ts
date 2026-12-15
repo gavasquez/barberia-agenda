@@ -14,10 +14,20 @@ import { LocalStorageRepository } from './LocalStorageRepository';
 
 export class HttpApiRepository implements IBarberRepository {
   private fallback = new LocalStorageRepository();
+  private getSocketId?: () => string | null;
+
+  constructor(getSocketId?: () => string | null) {
+    this.getSocketId = getSocketId;
+  }
 
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const socketId = this.getSocketId?.();
     const res = await fetch(path, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(socketId ? { 'x-socket-id': socketId } : {}),
+        ...(options.headers || {}),
+      },
       ...options,
     });
     const contentType = res.headers.get('content-type') || '';

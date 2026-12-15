@@ -29,7 +29,7 @@ export function HeroBanner({
   const heroBg = business.heroImageUrl || DEFAULT_HERO_IMAGE;
 
   return (
-    <section className="relative w-full min-h-[74vh] sm:min-h-[82vh] flex items-end overflow-hidden bg-zinc-950 text-white">
+    <section className="relative w-full min-h-[68svh] sm:min-h-[82vh] flex items-end overflow-hidden bg-zinc-950 text-white">
       {/* Full-bleed background image */}
       <img
         src={heroBg}
@@ -73,11 +73,11 @@ export function HeroBanner({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
             <button
               type="button"
               onClick={onStartBooking}
-              className="px-6 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-sm inline-flex items-center gap-2 shadow-lg shadow-amber-500/25 transition cursor-pointer"
+              className="w-full sm:w-auto justify-center px-6 py-3.5 min-h-[48px] rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-sm inline-flex items-center gap-2 shadow-lg shadow-amber-500/25 transition cursor-pointer"
             >
               <Calendar className="w-4 h-4" />
               Agendar mi cita ahora
@@ -86,7 +86,7 @@ export function HeroBanner({
             <button
               type="button"
               onClick={onOpenLookup}
-              className="px-5 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm inline-flex items-center gap-2 backdrop-blur-sm transition cursor-pointer"
+              className="w-full sm:w-auto justify-center px-5 py-3.5 min-h-[48px] rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm inline-flex items-center gap-2 backdrop-blur-sm transition cursor-pointer"
             >
               <Search className="w-4 h-4" />
               Consultar mi cita
