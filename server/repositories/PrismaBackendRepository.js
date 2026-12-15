@@ -198,7 +198,9 @@ export class PrismaBackendRepository {
       const q = query.toLowerCase().replace(/\s+/g, '');
       list = list.filter(
         (a) =>
-          a.code.toLowerCase().includes(q) || a.clientPhone.replace(/\D/g, '').includes(q)
+          a.code.toLowerCase().includes(q) ||
+          a.clientPhone.replace(/\D/g, '').includes(q) ||
+          (a.clientDocument || '').toLowerCase().replace(/\s+/g, '').includes(q)
       );
     }
     return list;
@@ -248,11 +250,37 @@ export class PrismaBackendRepository {
           const finalStatus = input.status || (depositEnabled ? 'pre_confirmed' : 'confirmed');
 
           const cleanPhone = input.clientPhone.replace(/\D/g, '') || input.clientPhone.trim();
-          const client = await tx.client.upsert({
-            where: { phone: cleanPhone },
-            update: { name: input.clientName.trim() },
-            create: { phone: cleanPhone, name: input.clientName.trim() },
-          });
+          const cleanDoc = (input.clientDocument || '').trim().replace(/\s+/g, '');
+          const cleanEmail = (input.clientEmail || '').trim();
+
+          let client = null;
+          if (cleanDoc) {
+            client = await tx.client.findUnique({ where: { documentNumber: cleanDoc } });
+          }
+          if (!client) {
+            client = await tx.client.findUnique({ where: { phone: cleanPhone } });
+          }
+
+          if (client) {
+            client = await tx.client.update({
+              where: { id: client.id },
+              data: {
+                name: input.clientName.trim(),
+                phone: cleanPhone,
+                ...(cleanDoc ? { documentNumber: cleanDoc } : {}),
+                ...(cleanEmail ? { email: cleanEmail } : {}),
+              },
+            });
+          } else {
+            client = await tx.client.create({
+              data: {
+                documentNumber: cleanDoc || null,
+                phone: cleanPhone,
+                name: input.clientName.trim(),
+                email: cleanEmail,
+              },
+            });
+          }
 
           const code = `BC-${Math.floor(1000 + Math.random() * 9000)}`;
           const activeSlotKey =
@@ -277,6 +305,7 @@ export class PrismaBackendRepository {
               depositPaid: Boolean(input.depositPaid),
               paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
               paymentReference: (input.paymentReference || '').trim(),
+              clientDocument: cleanDoc,
               clientName: input.clientName.trim(),
               clientPhone: input.clientPhone.trim(),
               notes: (input.notes || '').trim(),
@@ -410,5 +439,134 @@ export class PrismaBackendRepository {
 
   async deleteUser(id) {
     await this.prisma.user.delete({ where: { id } }).catch(() => {});
+  }
+
+  // Clients CRM & Document Lookup
+  _computeClientStats(client, appointments) {
+    const active = appointments.filter((a) => a.status !== 'cancelled');
+    const totalSpent = active.reduce((s, a) => s + Number(a.price || 0), 0);
+    const sortedDates = appointments.map((a) => a.date).sort();
+    const barberCounts = new Map();
+    for (const a of active) {
+      barberCounts.set(a.barberName, (barberCounts.get(a.barberName) || 0) + 1);
+    }
+    let preferredBarber = '—';
+    let maxB = 0;
+    for (const [bName, cnt] of barberCounts.entries()) {
+      if (cnt > maxB) {
+        maxB = cnt;
+        preferredBarber = bName;
+      }
+    }
+    return {
+      id: client.id,
+      documentNumber: client.documentNumber || '',
+      name: client.name,
+      phone: client.phone,
+      email: client.email || '',
+      birthDate: client.birthDate || '',
+      address: client.address || '',
+      preferredStyle: client.preferredStyle || '',
+      notes: client.notes || '',
+      totalVisits: appointments.length,
+      confirmedVisits: active.length,
+      totalSpent,
+      lastVisitDate: sortedDates[sortedDates.length - 1] || '',
+      preferredBarber,
+    };
+  }
+
+  async lookupClientByDocument(documentNumber) {
+    const clean = String(documentNumber || '').trim().replace(/\s+/g, '');
+    if (!clean) return { found: false };
+    const client = await this.prisma.client.findUnique({
+      where: { documentNumber: clean },
+      include: { appointments: true },
+    });
+    if (!client) return { found: false };
+    const active = client.appointments.filter((a) => a.status !== 'cancelled');
+    return {
+      found: true,
+      documentNumber: client.documentNumber || clean,
+      name: client.name,
+      phone: client.phone,
+      email: client.email || '',
+      preferredStyle: client.preferredStyle || '',
+      totalVisits: client.appointments.length,
+      confirmedVisits: active.length,
+    };
+  }
+
+  async listClients() {
+    const clients = await this.prisma.client.findMany({
+      include: { appointments: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+    return clients
+      .map((c) => this._computeClientStats(c, c.appointments || []))
+      .sort((a, b) => b.confirmedVisits - a.confirmedVisits || b.totalSpent - a.totalSpent);
+  }
+
+  async createClient(input) {
+    const cleanPhone = String(input.phone || '').replace(/\D/g, '') || String(input.phone || '').trim();
+    const cleanDoc = String(input.documentNumber || '').trim().replace(/\s+/g, '') || null;
+    try {
+      const created = await this.prisma.client.create({
+        data: {
+          documentNumber: cleanDoc,
+          name: String(input.name || '').trim(),
+          phone: cleanPhone,
+          email: String(input.email || '').trim(),
+          birthDate: String(input.birthDate || '').trim(),
+          address: String(input.address || '').trim(),
+          preferredStyle: String(input.preferredStyle || '').trim(),
+          notes: String(input.notes || '').trim(),
+        },
+      });
+      return this._computeClientStats(created, []);
+    } catch (err) {
+      if (err?.code === 'P2002') {
+        const dup = new Error('Ya existe un cliente registrado con ese documento o teléfono.');
+        dup.statusCode = 409;
+        throw dup;
+      }
+      throw err;
+    }
+  }
+
+  async updateClient(id, patch) {
+    try {
+      const data = {};
+      if (patch.documentNumber !== undefined) {
+        data.documentNumber = String(patch.documentNumber).trim().replace(/\s+/g, '') || null;
+      }
+      if (patch.name !== undefined) data.name = String(patch.name).trim();
+      if (patch.phone !== undefined) {
+        data.phone = String(patch.phone).replace(/\D/g, '') || String(patch.phone).trim();
+      }
+      if (patch.email !== undefined) data.email = String(patch.email).trim();
+      if (patch.birthDate !== undefined) data.birthDate = String(patch.birthDate).trim();
+      if (patch.address !== undefined) data.address = String(patch.address).trim();
+      if (patch.preferredStyle !== undefined) data.preferredStyle = String(patch.preferredStyle).trim();
+      if (patch.notes !== undefined) data.notes = String(patch.notes).trim();
+
+      const updated = await this.prisma.client.update({
+        where: { id },
+        data,
+        include: { appointments: true },
+      });
+      return this._computeClientStats(updated, updated.appointments || []);
+    } catch (err) {
+      if (err?.code === 'P2002') {
+        const dup = new Error('Ese documento o teléfono ya pertenece a otro cliente.');
+        dup.statusCode = 409;
+        throw dup;
+      }
+      return null;
+    }
+  }
+
+  async deleteClient(id) {
+    await this.prisma.client.delete({ where: { id } }).catch(() => {});
   }
 }

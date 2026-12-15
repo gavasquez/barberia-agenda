@@ -405,6 +405,56 @@ app.get(
   })
 );
 
+// Clients CRM & Public Document Lookup
+app.get(
+  '/api/clients/lookup',
+  wrap(async (req, res) => {
+    const doc = req.query.document || '';
+    const result = await repo.lookupClientByDocument(doc);
+    res.json(result);
+  })
+);
+
+app.get(
+  '/api/clients',
+  requireAuth,
+  wrap(async (req, res) => {
+    res.json({ clients: await repo.listClients() });
+  })
+);
+
+app.post(
+  '/api/clients',
+  requireAuth,
+  wrap(async (req, res) => {
+    if (!req.body?.name?.trim() || !req.body?.phone?.trim()) {
+      return res.status(400).json({ error: 'Nombre y teléfono son obligatorios.' });
+    }
+    const client = await repo.createClient(req.body);
+    res.status(201).json(client);
+  })
+);
+
+app.patch(
+  '/api/clients/:id',
+  requireAuth,
+  wrap(async (req, res) => {
+    const updated = await repo.updateClient(req.params.id, req.body);
+    if (!updated) return res.status(404).json({ error: 'Cliente no encontrado.' });
+    res.json(updated);
+  })
+);
+
+app.delete(
+  '/api/clients/:id',
+  requireAuth,
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    await repo.deleteClient(req.params.id);
+    res.json({ ok: true });
+  })
+);
+
 // Appointments
 app.get(
   '/api/appointments',

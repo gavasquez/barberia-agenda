@@ -3,6 +3,7 @@ import type {
   Appointment,
   Barber,
   BusinessConfig,
+  ClientLookupResult,
   CreateAppointmentInput,
   DayAvailability,
   DaySummary,
@@ -257,6 +258,7 @@ export class LocalStorageRepository implements IBarberRepository {
       depositPaid: Boolean(input.depositPaid),
       paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
       paymentReference: (input.paymentReference || '').trim(),
+      clientDocument: (input.clientDocument || '').trim().replace(/\s+/g, ''),
       clientName: input.clientName.trim(),
       clientPhone: input.clientPhone.trim(),
       notes: (input.notes || '').trim(),
@@ -299,5 +301,23 @@ export class LocalStorageRepository implements IBarberRepository {
     else data.closedDates.splice(idx, 1);
     this.write(data);
     return idx === -1;
+  }
+
+  async lookupClientByDocument(documentNumber: string): Promise<ClientLookupResult> {
+    const clean = documentNumber.trim().replace(/\s+/g, '');
+    if (!clean) return { found: false };
+    const data = this.read();
+    const matches = data.appointments.filter((a) => (a.clientDocument || '') === clean);
+    if (matches.length === 0) return { found: false };
+    const latest = matches[matches.length - 1];
+    const active = matches.filter((a) => a.status !== 'cancelled');
+    return {
+      found: true,
+      documentNumber: clean,
+      name: latest.clientName,
+      phone: latest.clientPhone,
+      totalVisits: matches.length,
+      confirmedVisits: active.length,
+    };
   }
 }

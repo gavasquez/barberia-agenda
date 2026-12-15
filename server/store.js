@@ -471,6 +471,17 @@ export function computeDaySlots(data, dateStr, durationMinutes = 30, barberId = 
         availableBarberIds: freeBarbers,
       };
     }
+    const globalBlocked = (data.blockedSlots?.[`${dateStr}__all`] || []).includes(slot.time);
+    const allBlocked =
+      globalBlocked || perBarber.every((pb) => pb.slots[idx]?.status === 'blocked');
+    if (allBlocked) {
+      return {
+        time: slot.time,
+        label: slot.label,
+        status: 'blocked',
+        availableBarberIds: [],
+      };
+    }
     return {
       time: slot.time,
       label: slot.label,

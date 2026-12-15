@@ -9,9 +9,12 @@ import {
   Clock,
   Copy,
   CreditCard,
+  IdCard,
+  Mail,
   MessageCircle,
   Phone,
   Scissors,
+  Search,
   ShieldCheck,
   Sparkles,
   User,
@@ -21,6 +24,7 @@ import { useAppServices } from '../../context/AppServicesContext';
 import type {
   AppConfigSnapshot,
   Appointment,
+  ClientLookupResult,
   DayAvailability,
   DaySummary,
   PaymentAccount,
@@ -68,9 +72,13 @@ export function BookingPage({ config, onBookingCreated }: Props) {
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
 
+  const [clientDocument, setClientDocument] = useState('');
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
+  const [clientEmail, setClientEmail] = useState('');
   const [notes, setNotes] = useState('');
+  const [lookupInfo, setLookupInfo] = useState<ClientLookupResult | null>(null);
+  const [lookingUpDoc, setLookingUpDoc] = useState(false);
 
   const [selectedAccountId, setSelectedAccountId] = useState(activeAccounts[0]?.id || '');
   const [paymentReference, setPaymentReference] = useState('');
@@ -169,9 +177,31 @@ export function BookingPage({ config, onBookingCreated }: Props) {
     scrollToBooking();
   };
 
+  const handleDocumentLookup = async () => {
+    const clean = clientDocument.trim().replace(/\s+/g, '');
+    if (clean.length < 4) return;
+    setLookingUpDoc(true);
+    try {
+      const res = await bookingService.lookupClientByDocument(clean);
+      setLookupInfo(res);
+      if (res.found) {
+        if (res.name) setClientName(res.name);
+        if (res.phone) setClientPhone(res.phone);
+        if (res.email) setClientEmail(res.email);
+        if (res.preferredStyle && !notes.trim()) setNotes(res.preferredStyle);
+      }
+    } finally {
+      setLookingUpDoc(false);
+    }
+  };
+
   const handleProceedDetails = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!clientDocument.trim()) {
+      setError('Ingresa tu número de documento.');
+      return;
+    }
     if (!clientName.trim() || !clientPhone.trim()) {
       setError('Ingresa tu nombre y número de WhatsApp.');
       return;
@@ -195,8 +225,10 @@ export function BookingPage({ config, onBookingCreated }: Props) {
           time: selectedTime,
           serviceId: selectedService.id,
           barberId: selectedBarberId,
+          clientDocument: clientDocument.trim().replace(/\s+/g, ''),
           clientName: clientName.trim(),
           clientPhone: clientPhone.trim(),
+          clientEmail: clientEmail.trim(),
           notes: notes.trim(),
           paymentAccountLabel: chosenAcc ? chosenAcc.bankName : '',
           paymentReference: paymentReference.trim(),
@@ -225,8 +257,11 @@ export function BookingPage({ config, onBookingCreated }: Props) {
     setSelectedService(null);
     setSelectedBarberId('any');
     setSelectedTime(null);
+    setClientDocument('');
     setClientName('');
     setClientPhone('');
+    setClientEmail('');
+    setLookupInfo(null);
     setNotes('');
     setPaymentReference('');
     setError('');
@@ -732,6 +767,56 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                     </div>
                   )}
 
+                  {/* DOCUMENT FIRST WITH AUTO-LOOKUP */}
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Número de documento (Cédula / ID) *
+                    </label>
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <IdCard className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                        <input
+                          type="text"
+                          required
+                          autoFocus
+                          value={clientDocument}
+                          onChange={(e) => {
+                            setClientDocument(e.target.value);
+                            setLookupInfo(null);
+                          }}
+                          onBlur={handleDocumentLookup}
+                          placeholder="Ej: 1075123456"
+                          className="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={lookingUpDoc || clientDocument.trim().length < 4}
+                        onClick={handleDocumentLookup}
+                        className="px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                        {lookingUpDoc ? 'Buscando...' : 'Buscar'}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 mt-1">
+                      Si ya has agendado antes, completamos tus datos automáticamente.
+                    </p>
+                  </div>
+
+                  {lookupInfo?.found && (
+                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between gap-2">
+                      <div>
+                        <strong>¡Bienvenido de nuevo, {lookupInfo.name}!</strong> Tus datos se
+                        cargaron automáticamente.
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 font-extrabold shrink-0">
+                        {lookupInfo.confirmedVisits || lookupInfo.totalVisits || 0}{' '}
+                        {(lookupInfo.confirmedVisits || 0) === 1 ? 'cita' : 'citas'}
+                      </span>
+                    </div>
+                  )}
+
                   <div className="grid sm:grid-cols-2 gap-3.5">
                     <div>
                       <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
@@ -764,6 +849,22 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                           className="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
                         />
                       </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Correo electrónico (opcional)
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                      <input
+                        type="email"
+                        value={clientEmail}
+                        onChange={(e) => setClientEmail(e.target.value)}
+                        placeholder="cliente@correo.com"
+                        className="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
                     </div>
                   </div>
 

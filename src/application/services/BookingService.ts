@@ -1,6 +1,7 @@
 import type {
   Appointment,
   BusinessConfig,
+  ClientLookupResult,
   ClientSummary,
   CreateAppointmentInput,
   DayAvailability,
@@ -29,6 +30,10 @@ export class BookingService {
     query?: string;
   }): Promise<Appointment[]> {
     return this.repo.getAppointments(filters);
+  }
+
+  lookupClientByDocument(documentNumber: string): Promise<ClientLookupResult> {
+    return this.repo.lookupClientByDocument(documentNumber);
   }
 
   async createBooking(

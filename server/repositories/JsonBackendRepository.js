@@ -194,7 +194,9 @@ export class JsonBackendRepository {
       const q = query.toLowerCase().replace(/\s+/g, '');
       list = list.filter(
         (a) =>
-          a.code.toLowerCase().includes(q) || a.clientPhone.replace(/\D/g, '').includes(q)
+          a.code.toLowerCase().includes(q) ||
+          a.clientPhone.replace(/\D/g, '').includes(q) ||
+          (a.clientDocument || '').toLowerCase().replace(/\s+/g, '').includes(q)
       );
     }
     list.sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : a.time.localeCompare(b.time)));
@@ -250,6 +252,7 @@ export class JsonBackendRepository {
       depositPaid: Boolean(input.depositPaid),
       paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
       paymentReference: (input.paymentReference || '').trim(),
+      clientDocument: (input.clientDocument || '').trim().replace(/\s+/g, ''),
       clientName: input.clientName.trim(),
       clientPhone: input.clientPhone.trim(),
       notes: (input.notes || '').trim(),
@@ -258,6 +261,30 @@ export class JsonBackendRepository {
     };
 
     data.appointments.push(appointment);
+    if (!data.clients) data.clients = [];
+    const cleanPhone = appointment.clientPhone.replace(/\D/g, '') || appointment.clientPhone;
+    const cleanDoc = appointment.clientDocument;
+    const existingClient = data.clients.find(
+      (c) => (cleanDoc && c.documentNumber === cleanDoc) || c.phone === cleanPhone
+    );
+    if (existingClient) {
+      existingClient.name = appointment.clientName;
+      existingClient.phone = cleanPhone;
+      if (cleanDoc) existingClient.documentNumber = cleanDoc;
+      if (input.clientEmail) existingClient.email = String(input.clientEmail).trim();
+    } else {
+      data.clients.push({
+        id: `cli-${Date.now()}`,
+        documentNumber: cleanDoc,
+        name: appointment.clientName,
+        phone: cleanPhone,
+        email: String(input.clientEmail || '').trim(),
+        birthDate: '',
+        address: '',
+        preferredStyle: '',
+        notes: '',
+      });
+    }
     saveData(data);
     return appointment;
   }
@@ -357,6 +384,132 @@ export class JsonBackendRepository {
   async deleteUser(id) {
     const data = loadData();
     data.users = (data.users || []).filter((u) => u.id !== id);
+    saveData(data);
+  }
+
+  // Clients CRM & Document Lookup
+  _computeJsonClientStats(client, allAppointments) {
+    const cleanPhone = (client.phone || '').replace(/\D/g, '');
+    const apts = allAppointments.filter(
+      (a) =>
+        (client.documentNumber && a.clientDocument === client.documentNumber) ||
+        (cleanPhone && a.clientPhone.replace(/\D/g, '') === cleanPhone)
+    );
+    const active = apts.filter((a) => a.status !== 'cancelled');
+    const totalSpent = active.reduce((s, a) => s + Number(a.price || 0), 0);
+    const sortedDates = apts.map((a) => a.date).sort();
+    const barberCounts = new Map();
+    for (const a of active) {
+      barberCounts.set(a.barberName, (barberCounts.get(a.barberName) || 0) + 1);
+    }
+    let preferredBarber = '—';
+    let maxB = 0;
+    for (const [bName, cnt] of barberCounts.entries()) {
+      if (cnt > maxB) {
+        maxB = cnt;
+        preferredBarber = bName;
+      }
+    }
+    return {
+      ...client,
+      totalVisits: apts.length,
+      confirmedVisits: active.length,
+      totalSpent,
+      lastVisitDate: sortedDates[sortedDates.length - 1] || '',
+      preferredBarber,
+    };
+  }
+
+  async lookupClientByDocument(documentNumber) {
+    const clean = String(documentNumber || '').trim().replace(/\s+/g, '');
+    if (!clean) return { found: false };
+    const data = loadData();
+    const client = (data.clients || []).find((c) => c.documentNumber === clean);
+    if (!client) return { found: false };
+    const stats = this._computeJsonClientStats(client, data.appointments || []);
+    return {
+      found: true,
+      documentNumber: stats.documentNumber,
+      name: stats.name,
+      phone: stats.phone,
+      email: stats.email || '',
+      preferredStyle: stats.preferredStyle || '',
+      totalVisits: stats.totalVisits,
+      confirmedVisits: stats.confirmedVisits,
+    };
+  }
+
+  async listClients() {
+    const data = loadData();
+    const clients = [...(data.clients || [])];
+    // Ensure clients from seed appointments are also represented
+    for (const a of data.appointments || []) {
+      const p = a.clientPhone.replace(/\D/g, '') || a.clientPhone;
+      if (!clients.some((c) => c.phone === p)) {
+        clients.push({
+          id: `cli-seed-${p}`,
+          documentNumber: a.clientDocument || '',
+          name: a.clientName,
+          phone: p,
+          email: '',
+          birthDate: '',
+          address: '',
+          preferredStyle: '',
+          notes: '',
+        });
+      }
+    }
+    return clients
+      .map((c) => this._computeJsonClientStats(c, data.appointments || []))
+      .sort((a, b) => b.confirmedVisits - a.confirmedVisits || b.totalSpent - a.totalSpent);
+  }
+
+  async createClient(input) {
+    const data = loadData();
+    if (!data.clients) data.clients = [];
+    const cleanPhone = String(input.phone || '').replace(/\D/g, '') || String(input.phone || '').trim();
+    const cleanDoc = String(input.documentNumber || '').trim().replace(/\s+/g, '');
+    if (
+      data.clients.some(
+        (c) => (cleanDoc && c.documentNumber === cleanDoc) || (cleanPhone && c.phone === cleanPhone)
+      )
+    ) {
+      const err = new Error('Ya existe un cliente registrado con ese documento o teléfono.');
+      err.statusCode = 409;
+      throw err;
+    }
+    const created = {
+      id: `cli-${Date.now()}`,
+      documentNumber: cleanDoc,
+      name: String(input.name || '').trim(),
+      phone: cleanPhone,
+      email: String(input.email || '').trim(),
+      birthDate: String(input.birthDate || '').trim(),
+      address: String(input.address || '').trim(),
+      preferredStyle: String(input.preferredStyle || '').trim(),
+      notes: String(input.notes || '').trim(),
+    };
+    data.clients.push(created);
+    saveData(data);
+    return this._computeJsonClientStats(created, data.appointments || []);
+  }
+
+  async updateClient(id, patch) {
+    const data = loadData();
+    if (!data.clients) data.clients = [];
+    const idx = data.clients.findIndex((c) => c.id === id);
+    if (idx === -1) return null;
+    const fields = ['documentNumber', 'name', 'phone', 'email', 'birthDate', 'address', 'preferredStyle', 'notes'];
+    for (const f of fields) {
+      if (patch[f] !== undefined) data.clients[idx][f] = String(patch[f]).trim();
+    }
+    saveData(data);
+    return this._computeJsonClientStats(data.clients[idx], data.appointments || []);
+  }
+
+  async deleteClient(id) {
+    const data = loadData();
+    data.clients = (data.clients || []).filter((c) => c.id !== id);
     saveData(data);
   }
 }

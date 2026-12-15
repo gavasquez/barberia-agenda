@@ -57,7 +57,7 @@ export function BookingLookupModal({ business, onClose, onCancelled }: Props) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Código (ej. BC-101) o WhatsApp"
+            placeholder="Código (BC-101), documento o WhatsApp"
             className="flex-1 px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
           <button

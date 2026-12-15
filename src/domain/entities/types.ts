@@ -92,6 +92,7 @@ export interface Appointment {
   depositPaid: boolean;
   paymentAccountLabel: string;
   paymentReference: string;
+  clientDocument?: string;
   clientName: string;
   clientPhone: string;
   notes: string;
@@ -138,13 +139,43 @@ export interface CreateAppointmentInput {
   time: string;
   serviceId: string;
   barberId: string;
+  clientDocument?: string;
   clientName: string;
   clientPhone: string;
+  clientEmail?: string;
   notes?: string;
   paymentAccountLabel?: string;
   paymentReference?: string;
   status?: AppointmentStatus;
   depositPaid?: boolean;
+}
+
+export interface ClientProfile {
+  id: string;
+  documentNumber: string;
+  name: string;
+  phone: string;
+  email: string;
+  birthDate: string;
+  address: string;
+  preferredStyle: string;
+  notes: string;
+  totalVisits: number;
+  confirmedVisits: number;
+  totalSpent: number;
+  lastVisitDate: string;
+  preferredBarber: string;
+}
+
+export interface ClientLookupResult {
+  found: boolean;
+  documentNumber?: string;
+  name?: string;
+  phone?: string;
+  email?: string;
+  preferredStyle?: string;
+  totalVisits?: number;
+  confirmedVisits?: number;
 }
 
 export interface ClientSummary {

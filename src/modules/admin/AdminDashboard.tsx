@@ -133,9 +133,19 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
   };
 
   const handleToggleSlotBlock = async (time: string) => {
-    const targetBarber = filterBarberId === 'all' ? barbers[0]?.id || 'brb-1' : filterBarberId;
-    await configService.toggleSlotBlock(selectedDate, time, targetBarber);
-    loadDayData();
+    const targetBarber = filterBarberId === 'all' ? 'all' : filterBarberId;
+    try {
+      const updated = await configService.toggleSlotBlock(selectedDate, time, targetBarber);
+      const isNowBlocked = updated.includes(time);
+      showToast(
+        isNowBlocked
+          ? `Hora ${formatTime12h(time)} bloqueada (${selectedBarberName})`
+          : `Hora ${formatTime12h(time)} liberada (${selectedBarberName})`
+      );
+      await loadDayData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'No se pudo actualizar el bloqueo');
+    }
   };
 
   const handleToggleClosedDay = async () => {
@@ -442,7 +452,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         </div>
       )}
 
-      {tab === 'clients' && <ClientsModule business={business} />}
+      {tab === 'clients' && <ClientsModule business={business} onNotify={showToast} />}
 
       {tab === 'barbers' && (
         <BarbersModule

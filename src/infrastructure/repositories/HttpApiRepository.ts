@@ -3,6 +3,7 @@ import type {
   Appointment,
   Barber,
   BusinessConfig,
+  ClientLookupResult,
   CreateAppointmentInput,
   DayAvailability,
   DaySummary,
@@ -255,6 +256,14 @@ export class HttpApiRepository implements IBarberRepository {
         return res.isClosedDay;
       },
       () => this.fallback.toggleClosedDay(date)
+    );
+  }
+
+  lookupClientByDocument(documentNumber: string): Promise<ClientLookupResult> {
+    const params = new URLSearchParams({ document: documentNumber });
+    return this.withFallback(
+      () => this.request<ClientLookupResult>(`/api/clients/lookup?${params.toString()}`),
+      () => this.fallback.lookupClientByDocument(documentNumber)
     );
   }
 }

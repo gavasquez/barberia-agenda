@@ -220,6 +220,12 @@ export function computeAggregatedDaySlots(
         availableBarberIds: freeBarbers,
       };
     }
+    const globalBlocked = (data.blockedSlots?.[`${dateStr}__all`] || []).includes(slot.time);
+    const allBlocked =
+      globalBlocked || perBarber.every((pb) => pb.slots[idx]?.status === 'blocked');
+    if (allBlocked) {
+      return { time: slot.time, label: slot.label, status: 'blocked', availableBarberIds: [] };
+    }
     return { time: slot.time, label: slot.label, status: 'booked', availableBarberIds: [] };
   });
 
