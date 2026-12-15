@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Camera, Plus, Trash2, Upload } from 'lucide-react';
+import { Camera, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { useAppServices } from '../../context/AppServicesContext';
 import type { Barber } from '../../domain/entities/types';
 import { BarberAvatar } from '../../shared/components/BarberAvatar';
@@ -40,10 +40,73 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
   const [form, setForm] = useState({
     name: '',
     role: 'Barbero',
+    whatsapp: '',
     bio: '',
     photoUrl: '',
     avatarColor: '#d97706',
   });
+
+  const [editing, setEditing] = useState<{
+    id: string;
+    name: string;
+    role: string;
+    whatsapp: string;
+    bio: string;
+    photoUrl: string;
+    avatarColor: string;
+    active: boolean;
+  } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const openEditModal = (b: Barber) => {
+    setEditing({
+      id: b.id,
+      name: b.name || '',
+      role: b.role || 'Barbero',
+      whatsapp: b.whatsapp || '',
+      bio: b.bio || '',
+      photoUrl: b.photoUrl || '',
+      avatarColor: b.avatarColor || '#d97706',
+      active: b.active !== false,
+    });
+  };
+
+  const handleUploadEditPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !editing) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setEditing((prev) => (prev ? { ...prev, photoUrl: dataUrl } : prev));
+      onNotify('Foto cargada — guarda los cambios para aplicar');
+    } catch {
+      onNotify('No se pudo procesar la foto');
+    }
+    e.target.value = '';
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing || !editing.name.trim()) return;
+    setSavingEdit(true);
+    try {
+      await configService.updateBarber(editing.id, {
+        name: editing.name.trim(),
+        role: editing.role.trim() || 'Barbero',
+        whatsapp: editing.whatsapp.trim(),
+        bio: editing.bio.trim(),
+        photoUrl: editing.photoUrl.trim(),
+        avatarColor: editing.avatarColor,
+        active: editing.active,
+      });
+      await onChanged();
+      onNotify(`Barbero "${editing.name.trim()}" actualizado`);
+      setEditing(null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'No se pudo actualizar el barbero');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handleUploadNewPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -82,11 +145,11 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
       name: form.name.trim(),
       role: form.role.trim() || 'Barbero',
       bio: form.bio.trim(),
-      whatsapp: '',
+      whatsapp: form.whatsapp.trim(),
       photoUrl: form.photoUrl.trim(),
       avatarColor: form.avatarColor,
     });
-    setForm({ name: '', role: 'Barbero', bio: '', photoUrl: '', avatarColor: '#d97706' });
+    setForm({ name: '', role: 'Barbero', whatsapp: '', bio: '', photoUrl: '', avatarColor: '#d97706' });
     await onChanged();
     onNotify('Barbero agregado');
   };
@@ -149,10 +212,21 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
                   <div className="text-xs font-semibold text-amber-600 dark:text-amber-400">
                     {b.role}
                   </div>
+                  {b.whatsapp && (
+                    <div className="text-[11px] text-zinc-500 mt-0.5">WhatsApp: {b.whatsapp}</div>
+                  )}
                   {b.bio && <p className="text-xs text-zinc-500 mt-0.5">{b.bio}</p>}
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(b)}
+                  title="Editar datos del barbero"
+                  className="p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-400 cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={() => handleToggle(b)}
@@ -243,6 +317,13 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
 
           <div className="flex flex-wrap items-center gap-2">
             <input
+              type="tel"
+              value={form.whatsapp}
+              onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
+              placeholder="WhatsApp (opcional)"
+              className="w-full sm:w-44 px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+            />
+            <input
               type="text"
               value={form.bio}
               onChange={(e) => setForm({ ...form, bio: e.target.value })}
@@ -265,6 +346,173 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
           </div>
         </form>
       </div>
+
+      {/* EDIT BARBER MODAL */}
+      {editing && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEdit}
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-5 space-y-3.5 shadow-2xl max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-bold text-zinc-900 dark:text-white text-sm flex items-center gap-1.5">
+                <Pencil className="w-4 h-4 text-amber-500" />
+                Editar barbero
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <BarberAvatar
+                barber={{
+                  id: editing.id,
+                  name: editing.name || 'Barbero',
+                  role: editing.role,
+                  bio: editing.bio,
+                  whatsapp: editing.whatsapp,
+                  photoUrl: editing.photoUrl,
+                  avatarColor: editing.avatarColor,
+                  active: editing.active,
+                }}
+                size="md"
+              />
+              <div className="flex-1 flex flex-wrap gap-1.5">
+                <label className="px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  Subir foto
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadEditPhoto}
+                    className="hidden"
+                  />
+                </label>
+                {editing.photoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setEditing({ ...editing, photoUrl: '' })}
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-semibold cursor-pointer"
+                  >
+                    Quitar foto
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                  Nombre completo
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editing.name}
+                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                    Rol / Especialidad
+                  </label>
+                  <input
+                    type="text"
+                    value={editing.role}
+                    onChange={(e) => setEditing({ ...editing, role: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                    WhatsApp
+                  </label>
+                  <input
+                    type="tel"
+                    value={editing.whatsapp}
+                    onChange={(e) => setEditing({ ...editing, whatsapp: e.target.value })}
+                    placeholder="3001234567"
+                    className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                  URL de foto (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={editing.photoUrl}
+                  onChange={(e) => setEditing({ ...editing, photoUrl: e.target.value })}
+                  placeholder="https://... o sube foto arriba"
+                  className="w-full px-3 py-2 text-xs border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                  Descripción breve
+                </label>
+                <textarea
+                  rows={2}
+                  value={editing.bio}
+                  onChange={(e) => setEditing({ ...editing, bio: e.target.value })}
+                  placeholder="Especialista en fades, barba clásica..."
+                  className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <label className="flex items-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editing.active}
+                    onChange={(e) => setEditing({ ...editing, active: e.target.checked })}
+                    className="accent-amber-500"
+                  />
+                  Barbero activo para recibir citas
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] text-zinc-500">Color</span>
+                  <input
+                    type="color"
+                    value={editing.avatarColor}
+                    onChange={(e) => setEditing({ ...editing, avatarColor: e.target.value })}
+                    className="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="flex-1 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="flex-1 py-2.5 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {savingEdit ? 'Guardando...' : 'Guardar cambios'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
