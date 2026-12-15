@@ -5,6 +5,7 @@ import { useAuth } from './context/AuthContext';
 import type { AppConfigSnapshot } from './domain/entities/types';
 import { AdminDashboard } from './modules/admin/AdminDashboard';
 import { BookingPage } from './modules/booking/BookingPage';
+import { BarberLoader } from './shared/components/BarberLoader';
 import { Footer } from './shared/components/Footer';
 import { Navbar } from './shared/components/Navbar';
 
@@ -92,9 +93,11 @@ export default function App() {
 
   if (loading || !config) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 text-zinc-500 text-sm">
-        Cargando sistema de agendamiento...
-      </div>
+      <BarberLoader
+        fullScreen
+        label="Preparando tu barbería..."
+        sublabel="Cargando horarios y disponibilidad en tiempo real"
+      />
     );
   }
 

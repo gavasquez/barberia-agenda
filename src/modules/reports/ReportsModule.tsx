@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import type { Barber, BusinessConfig } from '../../domain/entities/types';
+import { BarberLoader } from '../../shared/components/BarberLoader';
 import { formatCOP, formatFullDate, formatTime12h } from '../../shared/utils/format';
 
 interface ExecutiveReport {
@@ -341,8 +342,8 @@ export function ReportsModule({ business, today, barbers }: Props) {
       )}
 
       {loading && !report && (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-10 text-center text-sm text-zinc-500">
-          Generando reporte ejecutivo...
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl">
+          <BarberLoader size="md" label="Generando reporte ejecutivo..." />
         </div>
       )}
 

@@ -14,3 +14,47 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes scissor-blade-top {
+  0%, 100% {
+    transform: rotate(-18deg);
+  }
+  42%, 52% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes scissor-blade-bottom {
+  0%, 100% {
+    transform: rotate(18deg);
+  }
+  42%, 52% {
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes barber-cut-spark {
+  0%, 35%, 100% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  48% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.animate-scissor-top {
+  transform-origin: 50px 50px;
+  animation: scissor-blade-top 0.9s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.animate-scissor-bottom {
+  transform-origin: 50px 50px;
+  animation: scissor-blade-bottom 0.9s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.animate-cut-spark {
+  transform-origin: 78px 50px;
+  animation: barber-cut-spark 0.9s ease-in-out infinite;
+}
