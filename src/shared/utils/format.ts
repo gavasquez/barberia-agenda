@@ -1,4 +1,4 @@
-export function formatCOP(amount) {
+export function formatCOP(amount: number): string {
   return new Intl.NumberFormat('es-CO', {
     style: 'currency',
     currency: 'COP',
@@ -45,31 +45,30 @@ const FULL_MONTHS = [
   'diciembre',
 ];
 
-export function parseDateLocal(dateStr) {
+export function parseDateLocal(dateStr: string): Date {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
 
-export function formatShortDay(dateStr, todayStr) {
+export function formatShortDay(dateStr: string, todayStr: string): string {
   if (dateStr === todayStr) return 'Hoy';
-  const d = parseDateLocal(dateStr);
-  return SHORT_DAYS[d.getDay()];
+  return SHORT_DAYS[parseDateLocal(dateStr).getDay()];
 }
 
-export function formatDayNumber(dateStr) {
+export function formatDayNumber(dateStr: string): number {
   return parseDateLocal(dateStr).getDate();
 }
 
-export function formatShortMonth(dateStr) {
+export function formatShortMonth(dateStr: string): string {
   return SHORT_MONTHS[parseDateLocal(dateStr).getMonth()];
 }
 
-export function formatFullDate(dateStr) {
+export function formatFullDate(dateStr: string): string {
   const d = parseDateLocal(dateStr);
   return `${FULL_DAYS[d.getDay()]} ${d.getDate()} de ${FULL_MONTHS[d.getMonth()]}`;
 }
 
-export function formatTime12h(t) {
+export function formatTime12h(t: string): string {
   if (!t) return '';
   const [h, m] = t.split(':').map(Number);
   const period = h >= 12 ? 'PM' : 'AM';
@@ -77,40 +76,10 @@ export function formatTime12h(t) {
   return `${h12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
-export function buildWhatsAppUrl(phone, text) {
+export function buildWhatsAppUrl(phone: string, text: string): string {
   let clean = String(phone || '').replace(/\D/g, '');
   if (clean.length === 10 && clean.startsWith('3')) {
     clean = `57${clean}`;
   }
   return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
-}
-
-import { localApi } from './localStore';
-
-const STATIC_MODE = import.meta.env.VITE_STATIC_MODE === 'true';
-
-export async function api(path, options = {}) {
-  if (STATIC_MODE) {
-    return localApi(path, options);
-  }
-  try {
-    const res = await fetch(path, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-      ...options,
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
-      return localApi(path, options);
-    }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Error de comunicación con el servidor');
-    }
-    return data;
-  } catch (err) {
-    if (err instanceof TypeError) {
-      return localApi(path, options);
-    }
-    throw err;
-  }
 }

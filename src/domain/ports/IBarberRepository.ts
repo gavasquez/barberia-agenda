@@ -1,0 +1,49 @@
+import type {
+  AppConfigSnapshot,
+  Appointment,
+  Barber,
+  BusinessConfig,
+  CreateAppointmentInput,
+  DayAvailability,
+  DaySummary,
+  PaymentAccount,
+  ServiceItem,
+} from '../entities/types';
+
+/**
+ * Repository Pattern Port:
+ * Allows swapping LocalStorage, REST API, or PostgreSQL/Prisma without touching UI or Use Cases.
+ */
+export interface IBarberRepository {
+  getConfig(): Promise<AppConfigSnapshot>;
+  updateBusiness(patch: Partial<BusinessConfig>): Promise<BusinessConfig>;
+
+  createBarber(input: Omit<Barber, 'id' | 'active'>): Promise<Barber>;
+  updateBarber(id: string, patch: Partial<Barber>): Promise<Barber>;
+  deleteBarber(id: string): Promise<void>;
+
+  createPaymentAccount(input: Omit<PaymentAccount, 'id' | 'active'>): Promise<PaymentAccount>;
+  updatePaymentAccount(id: string, patch: Partial<PaymentAccount>): Promise<PaymentAccount>;
+  deletePaymentAccount(id: string): Promise<void>;
+
+  createService(input: Omit<ServiceItem, 'id' | 'active'>): Promise<ServiceItem>;
+  updateService(id: string, patch: Partial<ServiceItem>): Promise<ServiceItem>;
+  deleteService(id: string): Promise<void>;
+
+  getDayAvailability(date: string, serviceId?: string, barberId?: string): Promise<DayAvailability>;
+  getDaysSummary(days: number, serviceId?: string, barberId?: string): Promise<DaySummary[]>;
+
+  getAppointments(filters?: {
+    date?: string;
+    barberId?: string;
+    query?: string;
+  }): Promise<Appointment[]>;
+  createAppointment(input: CreateAppointmentInput): Promise<Appointment>;
+  updateAppointment(
+    id: string,
+    patch: Partial<Pick<Appointment, 'status' | 'notes' | 'depositPaid' | 'paymentReference'>>
+  ): Promise<Appointment>;
+
+  toggleSlotBlock(date: string, time: string, barberId: string): Promise<string[]>;
+  toggleClosedDay(date: string): Promise<boolean>;
+}

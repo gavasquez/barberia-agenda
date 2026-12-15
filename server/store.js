@@ -43,15 +43,23 @@ export function createSeedData() {
   const tomorrow = getBogotaDateStr(1);
 
   return {
-    version: 2,
+    version: 3,
     business: {
       name: 'Barbería El Clásico',
       tagline: 'Cortes de precisión, degradados y ritual de barba',
       description:
-        'Reserva tu turno en segundos, elige a tu barbero favorito y asegura tu cupo con abono anticipado sin filas ni esperas.',
+        'Un espacio diseñado para el cuidado masculino moderno. Elige tu barbero, reserva en tiempo real y asegura tu turno sin filas.',
       whatsapp: '573105551234',
-      address: 'Calle 10 # 5-24, Centro',
+      phone: '+57 310 555 1234',
+      email: 'citas@barberiaelclasico.co',
+      city: 'Neiva, Huila · Colombia',
+      address: 'Calle 10 # 5-24, Local 2, Centro',
+      mapsUrl: 'https://maps.google.com/?q=Neiva+Huila+Centro',
+      scheduleText: 'Lunes a Domingo · 9:00 AM – 8:00 PM',
       instagram: '@barberiaelclasico',
+      facebook: 'Barbería El Clásico',
+      tiktok: '@barberiaelclasico',
+      footerNote: 'Calidad, puntualidad y estilo en cada corte.',
       heroImageUrl: DEFAULT_HERO_IMAGE,
       openTime: '09:00',
       closeTime: '20:00',
@@ -284,7 +292,7 @@ export function loadData() {
   try {
     const raw = fs.readFileSync(DATA_FILE, 'utf-8');
     const parsed = JSON.parse(raw);
-    if (!parsed.version || parsed.version < 2 || !parsed.barbers || !parsed.paymentAccounts) {
+    if (!parsed.version || parsed.version < 3 || !parsed.barbers || !parsed.paymentAccounts) {
       const seed = createSeedData();
       saveData(seed);
       return seed;

@@ -1,0 +1,1104 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Calendar,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Copy,
+  CreditCard,
+  MessageCircle,
+  Phone,
+  Scissors,
+  ShieldCheck,
+  Sparkles,
+  User,
+  Wallet,
+} from 'lucide-react';
+import { useAppServices } from '../../context/AppServicesContext';
+import type {
+  AppConfigSnapshot,
+  Appointment,
+  DayAvailability,
+  DaySummary,
+  PaymentAccount,
+  ServiceItem,
+} from '../../domain/entities/types';
+import { BarberAvatar } from '../../shared/components/BarberAvatar';
+import {
+  formatCOP,
+  formatDayNumber,
+  formatFullDate,
+  formatShortDay,
+  formatShortMonth,
+  formatTime12h,
+} from '../../shared/utils/format';
+import { BookingLookupModal } from './components/BookingLookupModal';
+import { HeroBanner } from './components/HeroBanner';
+
+interface Props {
+  config: AppConfigSnapshot;
+  onBookingCreated: () => void;
+}
+
+export function BookingPage({ config, onBookingCreated }: Props) {
+  const { bookingService, paymentGateway, whatsappChannel } = useAppServices();
+  const { business, barbers, paymentAccounts, services, today } = config;
+
+  const activeServices = services.filter((s) => s.active !== false);
+  const activeBarbers = barbers.filter((b) => b.active !== false);
+  const activeAccounts = paymentAccounts.filter((p) => p.active !== false);
+
+  const depositEnabled =
+    Boolean(business.depositEnabled) && Number(business.depositPercentage) > 0;
+  const depositPct = depositEnabled ? Number(business.depositPercentage) : 0;
+
+  const bookingRef = useRef<HTMLElement>(null);
+
+  const [step, setStep] = useState(1);
+  const [categoryFilter, setCategoryFilter] = useState('Todos');
+  const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
+  const [selectedBarberId, setSelectedBarberId] = useState<string>('any');
+  const [days, setDays] = useState<DaySummary[]>([]);
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [dayAvailability, setDayAvailability] = useState<DayAvailability | null>(null);
+  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
+  const [clientName, setClientName] = useState('');
+  const [clientPhone, setClientPhone] = useState('');
+  const [notes, setNotes] = useState('');
+
+  const [selectedAccountId, setSelectedAccountId] = useState(activeAccounts[0]?.id || '');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmedApt, setConfirmedApt] = useState<Appointment | null>(null);
+  const [showLookup, setShowLookup] = useState(false);
+
+  useEffect(() => {
+    if (activeAccounts.length > 0 && !activeAccounts.some((a) => a.id === selectedAccountId)) {
+      setSelectedAccountId(activeAccounts[0].id);
+    }
+  }, [activeAccounts, selectedAccountId]);
+
+  const loadAvailability = useCallback(
+    async (date: string, serviceId: string, barberId: string) => {
+      setLoadingSlots(true);
+      try {
+        const [daysList, dayInfo] = await Promise.all([
+          bookingService.getDaysSummary(14, serviceId, barberId),
+          bookingService.getDayAvailability(date, serviceId, barberId),
+        ]);
+        setDays(daysList);
+        setDayAvailability(dayInfo);
+      } catch {
+        setDayAvailability(null);
+      } finally {
+        setLoadingSlots(false);
+      }
+    },
+    [bookingService]
+  );
+
+  useEffect(() => {
+    if (selectedService && step >= 3 && step < 6) {
+      loadAvailability(selectedDate, selectedService.id, selectedBarberId);
+    }
+  }, [selectedService, selectedBarberId, selectedDate, step, loadAvailability]);
+
+  const scrollToBooking = () => {
+    bookingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const categories = ['Todos', ...new Set(activeServices.map((s) => s.category || 'Cortes'))];
+  const filteredServices =
+    categoryFilter === 'Todos'
+      ? activeServices
+      : activeServices.filter((s) => (s.category || 'Cortes') === categoryFilter);
+
+  const selectedBarberObj =
+    selectedBarberId === 'any' ? null : activeBarbers.find((b) => b.id === selectedBarberId);
+
+  const depositCalc = selectedService
+    ? paymentGateway.calculateDeposit(selectedService.price, business)
+    : null;
+
+  const handleSelectService = (srv: ServiceItem) => {
+    setSelectedService(srv);
+    setSelectedTime(null);
+    setError('');
+    setStep(2);
+  };
+
+  const handleSelectBarber = (barberId: string) => {
+    setSelectedBarberId(barberId);
+    setSelectedTime(null);
+    setError('');
+    setStep(3);
+  };
+
+  const handleQuickPickBarber = (barberId: string) => {
+    setSelectedBarberId(barberId);
+    scrollToBooking();
+  };
+
+  const handleProceedDetails = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!clientName.trim() || !clientPhone.trim()) {
+      setError('Ingresa tu nombre y número de WhatsApp.');
+      return;
+    }
+    if (depositEnabled) {
+      setStep(5);
+    } else {
+      handleFinalSubmit();
+    }
+  };
+
+  const handleFinalSubmit = async () => {
+    if (!selectedService || !selectedTime) return;
+    setError('');
+    setSubmitting(true);
+    const chosenAcc = activeAccounts.find((a) => a.id === selectedAccountId);
+    try {
+      const created = await bookingService.createBooking(
+        {
+          date: selectedDate,
+          time: selectedTime,
+          serviceId: selectedService.id,
+          barberId: selectedBarberId,
+          clientName: clientName.trim(),
+          clientPhone: clientPhone.trim(),
+          notes: notes.trim(),
+          paymentAccountLabel: chosenAcc ? chosenAcc.bankName : '',
+          paymentReference: paymentReference.trim(),
+        },
+        business
+      );
+      setConfirmedApt(created);
+      setStep(6);
+      onBookingCreated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo completar la reserva.');
+      loadAvailability(selectedDate, selectedService.id, selectedBarberId);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCopyAccount = async (acc: PaymentAccount) => {
+    await navigator.clipboard.writeText(acc.accountNumber);
+    setCopiedId(acc.id);
+    setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  const resetBooking = () => {
+    setStep(1);
+    setSelectedService(null);
+    setSelectedBarberId('any');
+    setSelectedTime(null);
+    setClientName('');
+    setClientPhone('');
+    setNotes('');
+    setPaymentReference('');
+    setError('');
+    setConfirmedApt(null);
+  };
+
+  const morningSlots = (dayAvailability?.slots || []).filter(
+    (s) => Number(s.time.split(':')[0]) < 12
+  );
+  const afternoonSlots = (dayAvailability?.slots || []).filter(
+    (s) => Number(s.time.split(':')[0]) >= 12
+  );
+
+  const stepsMeta = depositEnabled
+    ? [
+        { num: 1, label: 'Servicio' },
+        { num: 2, label: 'Barbero' },
+        { num: 3, label: 'Fecha y hora' },
+        { num: 4, label: 'Datos' },
+        { num: 5, label: 'Pre-confirmación' },
+      ]
+    : [
+        { num: 1, label: 'Servicio' },
+        { num: 2, label: 'Barbero' },
+        { num: 3, label: 'Fecha y hora' },
+        { num: 4, label: 'Datos' },
+      ];
+
+  return (
+    <div className="w-full">
+      {/* FULL-WIDTH HERO */}
+      <HeroBanner
+        business={business}
+        activeBarbersCount={activeBarbers.length}
+        onStartBooking={scrollToBooking}
+        onOpenLookup={() => setShowLookup(true)}
+      />
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-12">
+        {/* TEAM SHOWCASE */}
+        {activeBarbers.length > 0 && step === 1 && (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Equipo profesional
+                </div>
+                <h2 className="text-2xl font-extrabold text-zinc-900 dark:text-white mt-0.5">
+                  Elige a tu barbero
+                </h2>
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Haz clic en un barbero para priorizar su agenda
+              </p>
+            </div>
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {activeBarbers.map((barber) => (
+                <button
+                  key={barber.id}
+                  type="button"
+                  onClick={() => handleQuickPickBarber(barber.id)}
+                  className={`text-left rounded-2xl p-4 border transition flex items-start gap-3.5 cursor-pointer bg-white dark:bg-zinc-900/90 ${
+                    selectedBarberId === barber.id
+                      ? 'border-amber-500 ring-2 ring-amber-500/25'
+                      : 'border-zinc-200 dark:border-zinc-800 hover:border-amber-500/70'
+                  }`}
+                >
+                  <BarberAvatar barber={barber} size="lg" />
+                  <div className="min-w-0">
+                    <div className="font-bold text-zinc-900 dark:text-zinc-100 text-sm truncate">
+                      {barber.name}
+                    </div>
+                    <div className="text-xs font-semibold text-amber-600 dark:text-amber-400 mt-0.5">
+                      {barber.role}
+                    </div>
+                    {barber.bio && (
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
+                        {barber.bio}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* DYNAMIC BOOKING WIZARD */}
+        <section ref={bookingRef} className="scroll-mt-24 grid lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-8 space-y-5">
+            {step < 6 && (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3.5 overflow-x-auto no-scrollbar">
+                <div className="flex items-center justify-between min-w-[400px]">
+                  {stepsMeta.map((item, idx) => {
+                    const active = step === item.num;
+                    const done = step > item.num;
+                    return (
+                      <React.Fragment key={item.num}>
+                        <button
+                          type="button"
+                          disabled={!done}
+                          onClick={() => done && setStep(item.num)}
+                          className={`flex items-center gap-1.5 text-xs font-semibold transition whitespace-nowrap ${
+                            done
+                              ? 'text-emerald-600 dark:text-emerald-400 cursor-pointer'
+                              : active
+                              ? 'text-zinc-900 dark:text-white'
+                              : 'text-zinc-400 dark:text-zinc-600'
+                          }`}
+                        >
+                          <span
+                            className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                              done
+                                ? 'bg-emerald-600 text-white'
+                                : active
+                                ? 'bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950'
+                                : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'
+                            }`}
+                          >
+                            {done ? '✓' : item.num}
+                          </span>
+                          <span>{item.label}</span>
+                        </button>
+                        {idx < stepsMeta.length - 1 && (
+                          <div
+                            className={`flex-1 h-0.5 mx-2 rounded ${
+                              step > item.num
+                                ? 'bg-emerald-500'
+                                : 'bg-zinc-200 dark:bg-zinc-800'
+                            }`}
+                          />
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* STEP 1: SERVICE */}
+            {step === 1 && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
+                    1. Selecciona tu servicio
+                  </h2>
+                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+                    {categories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategoryFilter(cat)}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                          categoryFilter === cat
+                            ? 'bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950'
+                            : 'bg-zinc-200 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-transparent dark:border-zinc-800 hover:border-amber-500/50'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {filteredServices.map((srv) => {
+                    const calc = paymentGateway.calculateDeposit(srv.price, business);
+                    return (
+                      <button
+                        key={srv.id}
+                        type="button"
+                        onClick={() => handleSelectService(srv)}
+                        className="w-full text-left bg-white dark:bg-zinc-900/90 hover:bg-amber-50/40 dark:hover:bg-zinc-800/90 border border-zinc-200 dark:border-zinc-800 hover:border-amber-500 rounded-2xl p-4 transition flex items-center justify-between gap-3 group cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                              {srv.name}
+                            </span>
+                            {srv.category && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                                {srv.category}
+                              </span>
+                            )}
+                          </div>
+                          {srv.description && (
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                              {srv.description}
+                            </p>
+                          )}
+                          <div className="flex items-center gap-3 mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-amber-500" />
+                              {srv.duration} min
+                            </span>
+                            {calc.required && (
+                              <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                                Abono ({calc.percentage}%): {formatCOP(calc.depositAmount)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-extrabold text-zinc-900 dark:text-amber-400 text-sm bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-3 py-1.5 rounded-xl">
+                            {formatCOP(srv.price)}
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-amber-500" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* STEP 2: BARBER */}
+            {step === 2 && selectedService && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
+                    2. Elige tu barbero
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Cambiar servicio
+                  </button>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectBarber('any')}
+                    className={`text-left bg-white dark:bg-zinc-900 border rounded-2xl p-4 transition flex items-center gap-3 cursor-pointer ${
+                      selectedBarberId === 'any'
+                        ? 'border-amber-500 ring-2 ring-amber-500/20'
+                        : 'border-zinc-200 dark:border-zinc-800 hover:border-amber-500/70'
+                    }`}
+                  >
+                    <div className="w-12 h-12 rounded-full bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 flex items-center justify-center shrink-0">
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
+                        Cualquier barbero disponible
+                      </div>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        Más horarios libres — asignamos el primero disponible.
+                      </p>
+                    </div>
+                  </button>
+
+                  {activeBarbers.map((barber) => (
+                    <button
+                      key={barber.id}
+                      type="button"
+                      onClick={() => handleSelectBarber(barber.id)}
+                      className={`text-left bg-white dark:bg-zinc-900 border rounded-2xl p-4 transition flex items-center gap-3 cursor-pointer ${
+                        selectedBarberId === barber.id
+                          ? 'border-amber-500 ring-2 ring-amber-500/20'
+                          : 'border-zinc-200 dark:border-zinc-800 hover:border-amber-500/70'
+                      }`}
+                    >
+                      <BarberAvatar barber={barber} size="md" />
+                      <div className="min-w-0">
+                        <div className="font-bold text-zinc-900 dark:text-zinc-100 text-sm truncate">
+                          {barber.name}
+                        </div>
+                        <div className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+                          {barber.role}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3: DATE & TIME */}
+            {step === 3 && selectedService && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
+                    3. Día y hora
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="text-xs font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Cambiar barbero
+                  </button>
+                </div>
+
+                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {days.map((d) => {
+                    const isSelected = d.date === selectedDate;
+                    const noSlots = d.isClosedDay || d.availableCount === 0;
+                    return (
+                      <button
+                        key={d.date}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDate(d.date);
+                          setSelectedTime(null);
+                        }}
+                        className={`shrink-0 w-[76px] rounded-2xl py-2.5 px-2 border text-center transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-zinc-900 dark:bg-amber-500 text-white dark:text-zinc-950 border-zinc-900 dark:border-amber-500 shadow-md'
+                            : noSlots
+                            ? 'bg-zinc-100 dark:bg-zinc-900/40 text-zinc-400 dark:text-zinc-600 border-zinc-200 dark:border-zinc-800'
+                            : 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 border-zinc-200 dark:border-zinc-800 hover:border-amber-500'
+                        }`}
+                      >
+                        <div
+                          className={`text-[11px] font-semibold ${
+                            isSelected
+                              ? 'text-amber-400 dark:text-zinc-900'
+                              : 'text-zinc-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          {formatShortDay(d.date, today)}
+                        </div>
+                        <div className="text-lg font-extrabold leading-tight mt-0.5">
+                          {formatDayNumber(d.date)}
+                        </div>
+                        <div
+                          className={`text-[10px] ${
+                            isSelected ? 'opacity-80' : 'text-zinc-400 dark:text-zinc-500'
+                          }`}
+                        >
+                          {formatShortMonth(d.date)}
+                        </div>
+                        <div
+                          className={`mt-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full inline-block ${
+                            d.isClosedDay
+                              ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'
+                              : d.availableCount === 0
+                              ? 'bg-rose-500/15 text-rose-500'
+                              : isSelected
+                              ? 'bg-white/15 dark:bg-zinc-950/20'
+                              : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          {d.isClosedDay
+                            ? 'Cerrado'
+                            : d.availableCount === 0
+                            ? 'Lleno'
+                            : `${d.availableCount} cupos`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5">
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <h3 className="text-sm font-bold text-zinc-900 dark:text-white capitalize">
+                        {formatFullDate(selectedDate)}
+                      </h3>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Agenda de{' '}
+                        <strong>
+                          {selectedBarberObj ? selectedBarberObj.name : 'todos los barberos'}
+                        </strong>
+                      </p>
+                    </div>
+                    <Calendar className="w-4 h-4 text-amber-500" />
+                  </div>
+
+                  {loadingSlots ? (
+                    <div className="py-8 text-center text-sm text-zinc-400">
+                      Consultando horarios...
+                    </div>
+                  ) : dayAvailability?.isClosedDay ? (
+                    <div className="py-8 text-center text-sm text-zinc-500">
+                      La barbería está cerrada este día.
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {[
+                        { title: 'Mañana', list: morningSlots },
+                        { title: 'Tarde / Noche', list: afternoonSlots },
+                      ].map(
+                        (group) =>
+                          group.list.length > 0 && (
+                            <div key={group.title}>
+                              <div className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-2">
+                                {group.title}
+                              </div>
+                              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                                {group.list.map((slot) => {
+                                  const isAvailable = slot.status === 'available';
+                                  const isSelected = selectedTime === slot.time;
+                                  return (
+                                    <button
+                                      key={slot.time}
+                                      type="button"
+                                      disabled={!isAvailable}
+                                      onClick={() => setSelectedTime(slot.time)}
+                                      className={`py-2.5 px-2 rounded-xl text-xs font-bold border transition ${
+                                        isSelected
+                                          ? 'bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 border-zinc-900 dark:border-amber-500 cursor-pointer'
+                                          : isAvailable
+                                          ? 'bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 border-zinc-200 dark:border-zinc-800 hover:border-amber-500 cursor-pointer'
+                                          : 'bg-zinc-100 dark:bg-zinc-950/40 text-zinc-400 dark:text-zinc-700 border-transparent line-through cursor-not-allowed'
+                                      }`}
+                                    >
+                                      <div>{slot.label}</div>
+                                      {selectedBarberId === 'any' &&
+                                        isAvailable &&
+                                        (slot.availableBarberIds?.length || 0) > 1 && (
+                                          <div
+                                            className={`text-[10px] font-semibold mt-0.5 ${
+                                              isSelected
+                                                ? 'opacity-80'
+                                                : 'text-emerald-600 dark:text-emerald-400'
+                                            }`}
+                                          >
+                                            {slot.availableBarberIds?.length} libres
+                                          </div>
+                                        )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Atrás
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selectedTime}
+                    onClick={() => setStep(4)}
+                    className="flex-1 py-3 px-4 rounded-xl bg-zinc-900 dark:bg-amber-500 hover:bg-zinc-800 dark:hover:bg-amber-400 disabled:opacity-40 text-amber-400 dark:text-zinc-950 text-sm font-extrabold transition cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {selectedTime
+                      ? `Continuar con ${formatTime12h(selectedTime)}`
+                      : 'Selecciona una hora disponible'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 4: CLIENT DETAILS */}
+            {step === 4 && selectedService && (
+              <form onSubmit={handleProceedDetails} className="space-y-4">
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
+                  <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
+                    4. Tus datos
+                  </h2>
+
+                  {error && (
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      {error}
+                    </div>
+                  )}
+
+                  <div className="grid sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        Nombre completo *
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                        <input
+                          type="text"
+                          required
+                          value={clientName}
+                          onChange={(e) => setClientName(e.target.value)}
+                          placeholder="Ej: Andrés Vásquez"
+                          className="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        WhatsApp *
+                      </label>
+                      <div className="relative">
+                        <Phone className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                        <input
+                          type="tel"
+                          required
+                          value={clientPhone}
+                          onChange={(e) => setClientPhone(e.target.value)}
+                          placeholder="Ej: 310 555 1234"
+                          className="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Preferencias del corte (opcional)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Ej: Degradado medio con navaja, perfilar barba..."
+                      className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(3)}
+                    className="px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Atrás
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="flex-1 py-3 px-4 rounded-xl bg-zinc-900 dark:bg-amber-500 hover:bg-zinc-800 dark:hover:bg-amber-400 text-amber-400 dark:text-zinc-950 text-sm font-extrabold transition cursor-pointer"
+                  >
+                    {depositEnabled && depositCalc
+                      ? `Ir a Pre-confirmación (Abono ${formatCOP(depositCalc.depositAmount)})`
+                      : submitting
+                      ? 'Reservando...'
+                      : 'Confirmar cita'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* STEP 5: PRE-CONFIRMATION & PAYMENT */}
+            {step === 5 && selectedService && depositCalc && depositEnabled && (
+              <div className="space-y-4">
+                <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-5">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-bold mb-1.5">
+                      <Wallet className="w-3.5 h-3.5" />
+                      Pre-confirmación · Pago de abono
+                    </div>
+                    <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
+                      Transfiere el {depositCalc.percentage}% para asegurar tu cupo
+                    </h2>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                      {paymentGateway.getInstructions(activeAccounts, depositCalc.depositAmount)}
+                    </p>
+                  </div>
+
+                  {error && (
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      {error}
+                    </div>
+                  )}
+
+                  <div className="bg-zinc-950 text-white border border-zinc-800 rounded-2xl p-4 grid sm:grid-cols-3 gap-3 text-center sm:text-left">
+                    <div>
+                      <div className="text-[11px] text-zinc-400">Valor servicio</div>
+                      <div className="text-base font-bold mt-0.5">
+                        {formatCOP(depositCalc.totalAmount)}
+                      </div>
+                    </div>
+                    <div className="sm:border-x sm:border-zinc-800 sm:px-4">
+                      <div className="text-[11px] text-amber-400 font-semibold">
+                        Abono ahora ({depositCalc.percentage}%)
+                      </div>
+                      <div className="text-2xl font-black text-amber-400 mt-0.5">
+                        {formatCOP(depositCalc.depositAmount)}
+                      </div>
+                    </div>
+                    <div className="sm:pl-2">
+                      <div className="text-[11px] text-zinc-400">Saldo en barbería</div>
+                      <div className="text-base font-bold text-zinc-200 mt-0.5">
+                        {formatCOP(depositCalc.remainingAmount)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-amber-500" />
+                      Cuentas autorizadas para transferencia
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {activeAccounts.map((acc) => {
+                        const isPicked = selectedAccountId === acc.id;
+                        return (
+                          <div
+                            key={acc.id}
+                            onClick={() => setSelectedAccountId(acc.id)}
+                            className={`rounded-2xl p-3.5 border transition cursor-pointer ${
+                              isPicked
+                                ? 'bg-amber-500/10 border-amber-500 ring-2 ring-amber-500/20'
+                                : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 hover:border-amber-500/50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <div className="font-extrabold text-zinc-900 dark:text-white text-sm">
+                                  {acc.bankName}
+                                </div>
+                                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                  {acc.accountType}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleCopyAccount(acc);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                {copiedId === acc.id ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-emerald-500" />
+                                    Copiado
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    Copiar
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                            <div className="mt-2 font-mono font-bold text-base text-zinc-900 dark:text-amber-400 tracking-wide">
+                              {acc.accountNumber}
+                            </div>
+                            {acc.accountHolder && (
+                              <div className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
+                                Titular: <strong>{acc.accountHolder}</strong>
+                              </div>
+                            )}
+                            {acc.notes && (
+                              <div className="text-[11px] text-zinc-500 mt-1">{acc.notes}</div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                      Referencia o comprobante (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={paymentReference}
+                      onChange={(e) => setPaymentReference(e.target.value)}
+                      placeholder="Ej: NQ-984512 o últimos 4 dígitos"
+                      className="w-full px-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                    <p className="text-[11px] text-zinc-500 mt-1">
+                      Plazo sugerido para validar tu comprobante:{' '}
+                      {business.depositDeadlineMinutes || 30} minutos.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(4)}
+                    className="px-4 py-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-sm font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Atrás
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleFinalSubmit}
+                    className="flex-1 py-3.5 px-4 rounded-xl bg-zinc-900 dark:bg-amber-500 hover:bg-zinc-800 dark:hover:bg-amber-400 text-amber-400 dark:text-zinc-950 text-sm font-extrabold transition cursor-pointer"
+                  >
+                    {submitting
+                      ? 'Registrando pre-reserva...'
+                      : `Pre-confirmar cita (Abono ${formatCOP(depositCalc.depositAmount)})`}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 6: DONE */}
+            {step === 6 && confirmedApt && (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 text-center space-y-4">
+                <div
+                  className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto ${
+                    confirmedApt.status === 'pre_confirmed'
+                      ? 'bg-amber-500/15 text-amber-500'
+                      : 'bg-emerald-500/15 text-emerald-500'
+                  }`}
+                >
+                  {confirmedApt.status === 'pre_confirmed' ? (
+                    <ShieldCheck className="w-8 h-8" />
+                  ) : (
+                    <CheckCircle2 className="w-8 h-8" />
+                  )}
+                </div>
+                <div>
+                  <div className="inline-flex px-3 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-mono font-bold mb-2">
+                    Código: {confirmedApt.code}
+                  </div>
+                  <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
+                    {confirmedApt.status === 'pre_confirmed'
+                      ? '¡Cita pre-confirmada!'
+                      : '¡Cita confirmada!'}
+                  </h2>
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1 max-w-md mx-auto">
+                    {confirmedApt.status === 'pre_confirmed'
+                      ? `Envía el comprobante del abono (${formatCOP(confirmedApt.depositAmount)}) por WhatsApp para dejar tu cita 100% confirmada.`
+                      : `Tu turno quedó confirmado en la agenda de ${confirmedApt.barberName}.`}
+                  </p>
+                </div>
+
+                <div className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 text-left text-sm space-y-2 max-w-md mx-auto">
+                  <div className="flex justify-between">
+                    <span className="text-zinc-500">Servicio</span>
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                      {confirmedApt.serviceName}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-zinc-500">Barbero</span>
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                      {confirmedApt.barberName}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-zinc-500">Fecha</span>
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100 capitalize">
+                      {formatFullDate(confirmedApt.date)} · {formatTime12h(confirmedApt.time)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                    <span className="text-zinc-500">Total</span>
+                    <span className="font-bold text-zinc-900 dark:text-white">
+                      {formatCOP(confirmedApt.price)}
+                    </span>
+                  </div>
+                  {confirmedApt.depositRequired && (
+                    <div className="flex justify-between text-amber-600 dark:text-amber-400 font-bold">
+                      <span>Abono ({confirmedApt.depositPercentage}%)</span>
+                      <span>{formatCOP(confirmedApt.depositAmount)}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2 max-w-md mx-auto pt-1">
+                  <a
+                    href={whatsappChannel.buildActionUrl({
+                      type: 'BOOKING_CREATED',
+                      appointment: confirmedApt,
+                      business,
+                    })}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    {confirmedApt.depositRequired
+                      ? 'Enviar comprobante por WhatsApp'
+                      : 'Enviar confirmación por WhatsApp'}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={resetBooking}
+                    className="w-full py-2.5 px-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-sm font-semibold cursor-pointer"
+                  >
+                    Agendar otra cita
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* LIVE SUMMARY SIDEBAR */}
+          <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
+                <div className="font-extrabold text-zinc-900 dark:text-white text-sm flex items-center gap-1.5">
+                  <Scissors className="w-4 h-4 text-amber-500" />
+                  Resumen en vivo
+                </div>
+                {selectedService && step < 6 && (
+                  <button
+                    type="button"
+                    onClick={resetBooking}
+                    className="text-[11px] font-semibold text-zinc-400 hover:text-rose-500 cursor-pointer"
+                  >
+                    Reiniciar
+                  </button>
+                )}
+              </div>
+
+              {!selectedService ? (
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                  Selecciona un servicio para ver los barberos disponibles, horarios en tiempo real
+                  y el cálculo automático de tu abono.
+                </p>
+              ) : (
+                <div className="space-y-3 text-xs">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-zinc-500 dark:text-zinc-400">Servicio</span>
+                    <span className="font-bold text-zinc-900 dark:text-zinc-100 text-right">
+                      {selectedService.name} ({selectedService.duration} min)
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-zinc-500 dark:text-zinc-400">Barbero</span>
+                    <span className="font-bold text-zinc-900 dark:text-zinc-100 text-right">
+                      {selectedBarberObj ? selectedBarberObj.name : 'Cualquiera disponible'}
+                    </span>
+                  </div>
+                  {selectedTime && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-zinc-500 dark:text-zinc-400">Fecha y hora</span>
+                      <span className="font-bold text-zinc-900 dark:text-zinc-100 text-right capitalize">
+                        {formatFullDate(selectedDate)} · {formatTime12h(selectedTime)}
+                      </span>
+                    </div>
+                  )}
+
+                  {depositCalc && (
+                    <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-zinc-600 dark:text-zinc-400 font-medium">Total</span>
+                        <span className="font-extrabold text-zinc-900 dark:text-white">
+                          {formatCOP(depositCalc.totalAmount)}
+                        </span>
+                      </div>
+                      {depositCalc.required && (
+                        <>
+                          <div className="flex justify-between text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1.5 rounded-lg">
+                            <span className="font-semibold">Abono ({depositCalc.percentage}%)</span>
+                            <span className="font-extrabold">
+                              {formatCOP(depositCalc.depositAmount)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-[11px] text-zinc-500 px-1">
+                            <span>Pagas en barbería</span>
+                            <span>{formatCOP(depositCalc.remainingAmount)}</span>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {depositEnabled && activeAccounts.length > 0 && (
+              <div className="bg-zinc-900 dark:bg-zinc-900/70 border border-zinc-800 text-zinc-200 rounded-2xl p-4 text-xs space-y-2">
+                <div className="font-bold text-amber-400 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4" />
+                  Política de pre-confirmación
+                </div>
+                <p className="text-zinc-400 leading-relaxed">
+                  Se requiere un abono del <strong className="text-white">{depositPct}%</strong> vía{' '}
+                  {activeAccounts.map((a) => a.bankName).join(', ')} para confirmar tu turno.
+                </p>
+              </div>
+            )}
+          </aside>
+        </section>
+      </div>
+
+      {showLookup && (
+        <BookingLookupModal
+          business={business}
+          onClose={() => setShowLookup(false)}
+          onCancelled={onBookingCreated}
+        />
+      )}
+    </div>
+  );
+}

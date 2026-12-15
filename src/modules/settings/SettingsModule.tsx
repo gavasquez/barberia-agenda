@@ -1,0 +1,434 @@
+import React, { useState } from 'react';
+import { Image as ImageIcon, MapPin, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { useAppServices } from '../../context/AppServicesContext';
+import type { BusinessConfig, ServiceItem } from '../../domain/entities/types';
+import { DEFAULT_HERO_IMAGE } from '../../domain/rules/availability';
+import { formatCOP } from '../../shared/utils/format';
+
+interface Props {
+  business: BusinessConfig;
+  services: ServiceItem[];
+  onChanged: () => Promise<void>;
+  onNotify: (msg: string) => void;
+}
+
+export function SettingsModule({ business, services, onChanged, onNotify }: Props) {
+  const { configService } = useAppServices();
+  const [form, setForm] = useState<BusinessConfig>(business);
+  const [newSrv, setNewSrv] = useState({
+    name: '',
+    category: 'Cortes',
+    duration: '30',
+    price: '25000',
+    description: '',
+  });
+
+  const handleSaveBusiness = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await configService.updateBusiness(form);
+    await onChanged();
+    onNotify('Configuración del negocio y footer guardada');
+  };
+
+  const handleHeroUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2.5 * 1024 * 1024) {
+      onNotify('La imagen debe pesar menos de 2.5 MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setForm((prev) => ({ ...prev, heroImageUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSrv.name.trim()) return;
+    await configService.addService({
+      name: newSrv.name.trim(),
+      category: newSrv.category.trim() || 'Cortes',
+      duration: Number(newSrv.duration) || 30,
+      price: Number(newSrv.price) || 0,
+      description: newSrv.description.trim(),
+    });
+    setNewSrv({ name: '', category: 'Cortes', duration: '30', price: '25000', description: '' });
+    await onChanged();
+    onNotify('Servicio agregado');
+  };
+
+  const handleDeleteService = async (id: string) => {
+    await configService.deleteService(id);
+    await onChanged();
+    onNotify('Servicio eliminado');
+  };
+
+  return (
+    <div className="space-y-4">
+      <form
+        onSubmit={handleSaveBusiness}
+        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-6"
+      >
+        {/* HERO IMAGE */}
+        <div className="space-y-2.5">
+          <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+            <ImageIcon className="w-4 h-4" />
+            Imagen de fondo de la portada (Full-Width)
+          </div>
+          <div className="relative h-40 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800">
+            <img
+              src={form.heroImageUrl || DEFAULT_HERO_IMAGE}
+              alt="Vista previa"
+              className="w-full h-full object-cover opacity-80"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/90 via-transparent to-transparent flex items-end p-3">
+              <span className="text-xs font-bold text-white">Vista previa de portada</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              value={form.heroImageUrl}
+              onChange={(e) => setForm({ ...form, heroImageUrl: e.target.value })}
+              placeholder="Pega URL de foto de la barbería..."
+              className="flex-1 min-w-[220px] px-3 py-2 text-xs border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+            />
+            <label className="px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 text-xs font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer">
+              <Upload className="w-3.5 h-3.5" />
+              Subir foto
+              <input type="file" accept="image/*" onChange={handleHeroUpload} className="hidden" />
+            </label>
+            <button
+              type="button"
+              onClick={() => setForm({ ...form, heroImageUrl: DEFAULT_HERO_IMAGE })}
+              className="px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-600 dark:text-zinc-300 cursor-pointer"
+            >
+              Por defecto
+            </button>
+          </div>
+        </div>
+
+        {/* BRAND & FOOTER */}
+        <div className="space-y-3 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+          <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+            <MapPin className="w-4 h-4" />
+            Datos del negocio y Footer parametrizable
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Nombre de la barbería
+              </label>
+              <input
+                type="text"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Eslogan
+              </label>
+              <input
+                type="text"
+                value={form.tagline}
+                onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Descripción de portada
+              </label>
+              <textarea
+                rows={2}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Ubicación / Ciudad (Footer)
+              </label>
+              <input
+                type="text"
+                value={form.city}
+                onChange={(e) => setForm({ ...form, city: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Dirección exacta (Footer)
+              </label>
+              <input
+                type="text"
+                value={form.address}
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Enlace de Google Maps (Footer)
+              </label>
+              <input
+                type="url"
+                value={form.mapsUrl}
+                onChange={(e) => setForm({ ...form, mapsUrl: e.target.value })}
+                placeholder="https://maps.google.com/..."
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Texto de horarios (Footer)
+              </label>
+              <input
+                type="text"
+                value={form.scheduleText}
+                onChange={(e) => setForm({ ...form, scheduleText: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Teléfono visible (Footer)
+              </label>
+              <input
+                type="text"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                WhatsApp (con código país, ej. 57310...)
+              </label>
+              <input
+                type="text"
+                value={form.whatsapp}
+                onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Correo electrónico (Footer)
+              </label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Instagram
+              </label>
+              <input
+                type="text"
+                value={form.instagram}
+                onChange={(e) => setForm({ ...form, instagram: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Facebook
+              </label>
+              <input
+                type="text"
+                value={form.facebook}
+                onChange={(e) => setForm({ ...form, facebook: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                TikTok
+              </label>
+              <input
+                type="text"
+                value={form.tiktok}
+                onChange={(e) => setForm({ ...form, tiktok: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Nota de pie de página (Footer)
+              </label>
+              <input
+                type="text"
+                value={form.footerNote}
+                onChange={(e) => setForm({ ...form, footerNote: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2">
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Apertura
+              </label>
+              <input
+                type="time"
+                value={form.openTime}
+                onChange={(e) => setForm({ ...form, openTime: e.target.value })}
+                className="w-full px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Cierre
+              </label>
+              <input
+                type="time"
+                value={form.closeTime}
+                onChange={(e) => setForm({ ...form, closeTime: e.target.value })}
+                className="w-full px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Almuerzo ini.
+              </label>
+              <input
+                type="time"
+                value={form.lunchStart}
+                onChange={(e) => setForm({ ...form, lunchStart: e.target.value })}
+                className="w-full px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Almuerzo fin
+              </label>
+              <input
+                type="time"
+                value={form.lunchEnd}
+                onChange={(e) => setForm({ ...form, lunchEnd: e.target.value })}
+                className="w-full px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                PIN Admin
+              </label>
+              <input
+                type="text"
+                value={form.adminPin}
+                onChange={(e) => setForm({ ...form, adminPin: e.target.value })}
+                className="w-full px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl font-mono"
+              />
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          className="px-5 py-2.5 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <Save className="w-4 h-4" />
+          Guardar configuración completa
+        </button>
+      </form>
+
+      {/* SERVICES */}
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
+        <h3 className="font-bold text-zinc-900 dark:text-white text-sm">
+          Servicios y precios ({services.length})
+        </h3>
+        <div className="space-y-2">
+          {services.map((srv) => (
+            <div
+              key={srv.id}
+              className="flex items-center justify-between gap-2 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 text-sm"
+            >
+              <div>
+                <div className="font-bold text-zinc-900 dark:text-white">
+                  {srv.name}{' '}
+                  <span className="text-[11px] font-normal text-zinc-500">({srv.category})</span>
+                </div>
+                <div className="text-xs text-zinc-500">
+                  {srv.duration} min · {formatCOP(srv.price)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleDeleteService(srv.id)}
+                className="p-2 rounded-lg bg-rose-500/15 text-rose-500 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <form
+          onSubmit={handleAddService}
+          className="grid sm:grid-cols-5 gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800"
+        >
+          <input
+            type="text"
+            required
+            value={newSrv.name}
+            onChange={(e) => setNewSrv({ ...newSrv, name: e.target.value })}
+            placeholder="Nuevo servicio"
+            className="sm:col-span-2 px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+          />
+          <input
+            type="text"
+            value={newSrv.category}
+            onChange={(e) => setNewSrv({ ...newSrv, category: e.target.value })}
+            placeholder="Categoría"
+            className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+          />
+          <input
+            type="number"
+            min={15}
+            step={15}
+            value={newSrv.duration}
+            onChange={(e) => setNewSrv({ ...newSrv, duration: e.target.value })}
+            placeholder="Min"
+            className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+          />
+          <div className="flex gap-1.5">
+            <input
+              type="number"
+              min={1000}
+              step={1000}
+              value={newSrv.price}
+              onChange={(e) => setNewSrv({ ...newSrv, price: e.target.value })}
+              placeholder="Precio"
+              className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+            />
+            <button
+              type="submit"
+              className="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 font-bold cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,136 @@
+import type {
+  Appointment,
+  BusinessConfig,
+  ClientSummary,
+  CreateAppointmentInput,
+  DayAvailability,
+  DaySummary,
+} from '../../domain/entities/types';
+import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
+import type { EventBus } from '../events/EventBus';
+
+export class BookingService {
+  constructor(
+    private readonly repo: IBarberRepository,
+    private readonly eventBus: EventBus
+  ) {}
+
+  getDayAvailability(date: string, serviceId?: string, barberId = 'any'): Promise<DayAvailability> {
+    return this.repo.getDayAvailability(date, serviceId, barberId);
+  }
+
+  getDaysSummary(days = 14, serviceId?: string, barberId = 'any'): Promise<DaySummary[]> {
+    return this.repo.getDaysSummary(days, serviceId, barberId);
+  }
+
+  listAppointments(filters?: {
+    date?: string;
+    barberId?: string;
+    query?: string;
+  }): Promise<Appointment[]> {
+    return this.repo.getAppointments(filters);
+  }
+
+  async createBooking(
+    input: CreateAppointmentInput,
+    business: BusinessConfig
+  ): Promise<Appointment> {
+    const appointment = await this.repo.createAppointment(input);
+    await this.eventBus.publish({
+      type: 'BOOKING_CREATED',
+      appointment,
+      business,
+    });
+    return appointment;
+  }
+
+  async verifyDepositAndConfirm(
+    id: string,
+    business: BusinessConfig
+  ): Promise<Appointment> {
+    const appointment = await this.repo.updateAppointment(id, {
+      status: 'confirmed',
+      depositPaid: true,
+    });
+    await this.eventBus.publish({
+      type: 'DEPOSIT_VERIFIED',
+      appointment,
+      business,
+    });
+    return appointment;
+  }
+
+  async markCompleted(id: string): Promise<Appointment> {
+    return this.repo.updateAppointment(id, { status: 'completed' });
+  }
+
+  async cancelBooking(id: string, business: BusinessConfig): Promise<Appointment> {
+    const appointment = await this.repo.updateAppointment(id, { status: 'cancelled' });
+    await this.eventBus.publish({
+      type: 'BOOKING_CANCELLED',
+      appointment,
+      business,
+    });
+    return appointment;
+  }
+
+  async getClientDirectory(): Promise<ClientSummary[]> {
+    const all = await this.repo.getAppointments();
+    const map = new Map<
+      string,
+      {
+        phone: string;
+        name: string;
+        totalVisits: number;
+        confirmedVisits: number;
+        totalSpent: number;
+        lastVisitDate: string;
+        barberCounts: Record<string, number>;
+      }
+    >();
+
+    for (const apt of all) {
+      const key = apt.clientPhone.replace(/\D/g, '') || apt.clientName.toLowerCase();
+      const existing = map.get(key) || {
+        phone: apt.clientPhone,
+        name: apt.clientName,
+        totalVisits: 0,
+        confirmedVisits: 0,
+        totalSpent: 0,
+        lastVisitDate: apt.date,
+        barberCounts: {},
+      };
+
+      existing.name = apt.clientName;
+      existing.totalVisits += 1;
+      if (apt.status !== 'cancelled') {
+        existing.confirmedVisits += 1;
+        existing.totalSpent += apt.price || 0;
+      }
+      if (apt.date > existing.lastVisitDate) {
+        existing.lastVisitDate = apt.date;
+      }
+      if (apt.barberName) {
+        existing.barberCounts[apt.barberName] =
+          (existing.barberCounts[apt.barberName] || 0) + 1;
+      }
+      map.set(key, existing);
+    }
+
+    return [...map.values()]
+      .map((c) => {
+        const preferredBarber =
+          Object.entries(c.barberCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Sin preferencia';
+        return {
+          phone: c.phone,
+          name: c.name,
+          totalVisits: c.totalVisits,
+          confirmedVisits: c.confirmedVisits,
+          totalSpent: c.totalSpent,
+          lastVisitDate: c.lastVisitDate,
+          preferredBarber,
+        };
+      })
+      .sort((a, b) => b.totalSpent - a.totalSpent);
+  }
+}
