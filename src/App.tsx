@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Lock } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
 import { useAppServices } from './context/AppServicesContext';
+import { useAuth } from './context/AuthContext';
 import type { AppConfigSnapshot } from './domain/entities/types';
 import { AdminDashboard } from './modules/admin/AdminDashboard';
 import { BookingPage } from './modules/booking/BookingPage';
@@ -9,11 +10,13 @@ import { Navbar } from './shared/components/Navbar';
 
 export default function App() {
   const { configService, realtimeClient } = useAppServices();
+  const { user, login, logout } = useAuth();
   const [mode, setMode] = useState<'client' | 'admin'>('client');
-  const [adminUnlocked, setAdminUnlocked] = useState(false);
-  const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [submittingAuth, setSubmittingAuth] = useState(false);
   const [config, setConfig] = useState<AppConfigSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -37,25 +40,34 @@ export default function App() {
   }, [loadConfig, realtimeClient]);
 
   const handleOpenAdmin = () => {
-    if (adminUnlocked || !config?.business?.adminPin) {
+    if (user) {
       setMode('admin');
     } else {
-      setPinInput('');
-      setPinError('');
-      setPinModalOpen(true);
+      setAuthError('');
+      setPasswordInput('');
+      setLoginModalOpen(true);
     }
   };
 
-  const handleVerifyPin = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const expected = config?.business?.adminPin || '1234';
-    if (pinInput.trim() === expected) {
-      setAdminUnlocked(true);
-      setPinModalOpen(false);
+    setAuthError('');
+    setSubmittingAuth(true);
+    try {
+      await login(emailInput, passwordInput);
+      setLoginModalOpen(false);
+      setPasswordInput('');
       setMode('admin');
-    } else {
-      setPinError('PIN incorrecto. Por defecto es 1234.');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Credenciales inválidas.');
+    } finally {
+      setSubmittingAuth(false);
     }
+  };
+
+  const handleLogout = () => {
+    logout();
+    setMode('client');
   };
 
   if (loading || !config) {
@@ -76,50 +88,92 @@ export default function App() {
       />
 
       <main className="flex-1 w-full">
-        {mode === 'client' ? (
+        {mode === 'client' || !user ? (
           <BookingPage config={config} onBookingCreated={loadConfig} />
         ) : (
-          <AdminDashboard config={config} onConfigChanged={loadConfig} />
+          <AdminDashboard
+            config={config}
+            onConfigChanged={loadConfig}
+            onLogout={handleLogout}
+          />
         )}
       </main>
 
       <Footer business={config.business} />
 
-      {pinModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+      {loginModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
           <form
-            onSubmit={handleVerifyPin}
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-xs w-full p-5 shadow-2xl space-y-3"
+            onSubmit={handleLoginSubmit}
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4"
           >
-            <div className="flex items-center gap-2 font-bold text-zinc-900 dark:text-white text-sm">
-              <Lock className="w-4 h-4 text-amber-500" />
-              Acceso al Panel Administrador
+            <div>
+              <div className="flex items-center gap-2 font-extrabold text-zinc-900 dark:text-white text-base">
+                <Lock className="w-4 h-4 text-amber-500" />
+                Iniciar sesión — Panel Admin
+              </div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                Ingresa tu correo y contraseña autorizados.
+              </p>
             </div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Ingresa el PIN de administrador (por defecto <strong>1234</strong>).
-            </p>
-            <input
-              type="password"
-              autoFocus
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder="PIN"
-              className="w-full px-3 py-2.5 text-center font-mono tracking-widest text-base border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
-            {pinError && <div className="text-xs text-rose-500 font-medium">{pinError}</div>}
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Correo electrónico
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                  <input
+                    type="email"
+                    required
+                    autoFocus
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="admin@barberiaelclasico.co"
+                    className="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Contraseña
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                  <input
+                    type="password"
+                    required
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {authError && (
+              <div className="text-xs text-rose-500 font-semibold bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2">
+                {authError}
+              </div>
+            )}
+
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setPinModalOpen(false)}
-                className="flex-1 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                onClick={() => setLoginModalOpen(false)}
+                className="flex-1 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="flex-1 py-2 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 text-xs font-extrabold cursor-pointer"
+                disabled={submittingAuth}
+                className="flex-1 py-2.5 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 text-xs font-extrabold cursor-pointer disabled:opacity-50"
               >
-                Entrar
+                {submittingAuth ? 'Verificando...' : 'Entrar'}
               </button>
             </div>
           </form>

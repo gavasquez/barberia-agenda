@@ -5,6 +5,7 @@ import {
   computeDaySlots,
   getBogotaDateStr,
 } from '../store.js';
+import { hashPassword } from '../auth/jwt.js';
 
 export class JsonBackendRepository {
   get mode() {
@@ -12,13 +13,30 @@ export class JsonBackendRepository {
   }
 
   async init() {
-    loadData();
+    const data = loadData();
+    if (!data.users || data.users.length === 0) {
+      const email = (process.env.DEFAULT_ADMIN_EMAIL || 'admin@barberiaelclasico.co').toLowerCase();
+      const pass = process.env.DEFAULT_ADMIN_PASSWORD || 'Admin123*';
+      data.users = [
+        {
+          id: 'usr-admin-1',
+          email,
+          name: 'Administrador Principal',
+          passwordHash: await hashPassword(pass),
+          role: 'admin',
+          active: true,
+          createdAt: new Date().toISOString(),
+        },
+      ];
+      saveData(data);
+    }
   }
 
   async getConfigSnapshot() {
     const data = loadData();
+    const { adminPin: _hidden, ...publicBusiness } = data.business || {};
     return {
-      business: data.business,
+      business: publicBusiness,
       barbers: data.barbers,
       paymentAccounts: data.paymentAccounts,
       services: data.services,
@@ -278,6 +296,67 @@ export class JsonBackendRepository {
 
   async resetDemo() {
     const fresh = resetData();
+    await this.init();
     return fresh.business;
+  }
+
+  // Users (Auth & RBAC)
+  async findUserByEmail(email) {
+    const data = loadData();
+    const target = email.toLowerCase().trim();
+    return (data.users || []).find((u) => u.email.toLowerCase() === target) || null;
+  }
+
+  async findUserById(id) {
+    const data = loadData();
+    return (data.users || []).find((u) => u.id === id) || null;
+  }
+
+  async listUsers() {
+    const data = loadData();
+    return (data.users || []).map(({ passwordHash: _p, ...u }) => u);
+  }
+
+  async createUser({ name, email, passwordHash, role = 'barber' }) {
+    const data = loadData();
+    if (!data.users) data.users = [];
+    const normalized = email.toLowerCase().trim();
+    if (data.users.some((u) => u.email.toLowerCase() === normalized)) {
+      const err = new Error('Ya existe un usuario con ese correo electrónico.');
+      err.statusCode = 409;
+      throw err;
+    }
+    const user = {
+      id: `usr-${Date.now()}`,
+      email: normalized,
+      name: name.trim(),
+      passwordHash,
+      role,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    data.users.push(user);
+    saveData(data);
+    const { passwordHash: _p, ...safe } = user;
+    return safe;
+  }
+
+  async updateUser(id, patch) {
+    const data = loadData();
+    const idx = (data.users || []).findIndex((u) => u.id === id);
+    if (idx === -1) return null;
+    const allowed = ['name', 'role', 'active', 'passwordHash'];
+    for (const k of allowed) {
+      if (patch[k] !== undefined) data.users[idx][k] = patch[k];
+    }
+    saveData(data);
+    const { passwordHash: _p, ...safe } = data.users[idx];
+    return safe;
+  }
+
+  async deleteUser(id) {
+    const data = loadData();
+    data.users = (data.users || []).filter((u) => u.id !== id);
+    saveData(data);
   }
 }

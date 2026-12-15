@@ -1,9 +1,33 @@
 import { PrismaClient } from '@prisma/client';
+import { hashPassword } from '../server/auth/jwt.js';
 import { createSeedData } from '../server/store.js';
 
 const prisma = new PrismaClient();
 
+export const DEFAULT_ADMIN_EMAIL =
+  process.env.DEFAULT_ADMIN_EMAIL || 'admin@barberiaelclasico.co';
+export const DEFAULT_ADMIN_PASSWORD =
+  process.env.DEFAULT_ADMIN_PASSWORD || 'Admin123*';
+
+export async function ensureDefaultAdmin(client = prisma) {
+  const count = await client.user.count();
+  if (count > 0) return;
+  const passwordHash = await hashPassword(DEFAULT_ADMIN_PASSWORD);
+  await client.user.create({
+    data: {
+      email: DEFAULT_ADMIN_EMAIL.toLowerCase(),
+      name: 'Administrador Principal',
+      passwordHash,
+      role: 'admin',
+      active: true,
+    },
+  });
+}
+
 export async function seedDatabase(client = prisma) {
+  // Always ensure at least one admin user exists (safe on already-seeded DBs)
+  await ensureDefaultAdmin(client);
+
   const existing = await client.businessConfig.findUnique({ where: { id: 'default' } });
   if (existing) return;
 
@@ -74,7 +98,8 @@ export async function seedDatabase(client = prisma) {
         clientPhone: apt.clientPhone,
         notes: apt.notes || '',
         status: apt.status,
-        activeSlotKey: apt.status === 'cancelled' ? null : `${apt.barberId}__${apt.date}__${apt.time}`,
+        activeSlotKey:
+          apt.status === 'cancelled' ? null : `${apt.barberId}__${apt.date}__${apt.time}`,
       },
     });
   }

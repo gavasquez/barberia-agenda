@@ -7,6 +7,15 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { getBogotaDateStr } from './store.js';
 import { createBackendRepository } from './repositories/index.js';
+import {
+  extractBearerToken,
+  hashPassword,
+  requireAuth,
+  requireRole,
+  signToken,
+  verifyPassword,
+  verifyToken,
+} from './auth/jwt.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -113,6 +122,125 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, storageMode: repo.mode, realtime: 'socket.io' });
 });
 
+// Authentication (JWT + bcrypt)
+app.post(
+  '/api/auth/login',
+  wrap(async (req, res) => {
+    const { email, password } = req.body || {};
+    if (!email?.trim() || !password) {
+      return res.status(400).json({ error: 'Ingresa tu correo y contraseña.' });
+    }
+    const user = await repo.findUserByEmail(email);
+    if (!user || !user.active) {
+      return res.status(401).json({ error: 'Credenciales inválidas.' });
+    }
+    const valid = await verifyPassword(password, user.passwordHash);
+    if (!valid) {
+      return res.status(401).json({ error: 'Credenciales inválidas.' });
+    }
+    const token = signToken(user);
+    res.json({
+      token,
+      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    });
+  })
+);
+
+app.get(
+  '/api/auth/me',
+  requireAuth,
+  wrap(async (req, res) => {
+    const user = await repo.findUserById(req.user.sub);
+    if (!user || !user.active) {
+      return res.status(401).json({ error: 'Usuario inactivo o no encontrado.' });
+    }
+    res.json({
+      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    });
+  })
+);
+
+app.post(
+  '/api/auth/change-password',
+  requireAuth,
+  wrap(async (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword || newPassword.length < 6) {
+      return res.status(400).json({
+        error: 'La nueva contraseña debe tener al menos 6 caracteres.',
+      });
+    }
+    const user = await repo.findUserById(req.user.sub);
+    if (!user) return res.status(404).json({ error: 'Usuario no encontrado.' });
+    const valid = await verifyPassword(currentPassword, user.passwordHash);
+    if (!valid) {
+      return res.status(401).json({ error: 'La contraseña actual es incorrecta.' });
+    }
+    const passwordHash = await hashPassword(newPassword);
+    await repo.updateUser(user.id, { passwordHash });
+    res.json({ ok: true });
+  })
+);
+
+// Users CRUD (RBAC — Admin only)
+app.get(
+  '/api/users',
+  requireAuth,
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    res.json({ users: await repo.listUsers() });
+  })
+);
+
+app.post(
+  '/api/users',
+  requireAuth,
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    const { name, email, password, role = 'barber' } = req.body || {};
+    if (!name?.trim() || !email?.trim() || !password || password.length < 6) {
+      return res.status(400).json({
+        error: 'Nombre, correo y contraseña (mínimo 6 caracteres) son obligatorios.',
+      });
+    }
+    const passwordHash = await hashPassword(password);
+    const created = await repo.createUser({ name, email, passwordHash, role });
+    res.status(201).json(created);
+  })
+);
+
+app.patch(
+  '/api/users/:id',
+  requireAuth,
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    const patch = { ...req.body };
+    if (patch.password) {
+      if (patch.password.length < 6) {
+        return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres.' });
+      }
+      patch.passwordHash = await hashPassword(patch.password);
+      delete patch.password;
+    }
+    const updated = await repo.updateUser(req.params.id, patch);
+    if (!updated) return res.status(404).json({ error: 'Usuario no encontrado.' });
+    res.json(updated);
+  })
+);
+
+app.delete(
+  '/api/users/:id',
+  requireAuth,
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    if (req.params.id === req.user.sub) {
+      return res.status(400).json({ error: 'No puedes eliminar tu propio usuario activo.' });
+    }
+    await repo.deleteUser(req.params.id);
+    res.json({ ok: true });
+  })
+);
+
 // Config
 app.get(
   '/api/config',
@@ -123,6 +251,8 @@ app.get(
 
 app.put(
   '/api/config',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     const business = await repo.updateBusiness(req.body);
     emitConfig('business_updated');
@@ -133,6 +263,8 @@ app.put(
 // Barbers CRUD
 app.post(
   '/api/barbers',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     if (!req.body?.name?.trim()) {
       return res.status(400).json({ error: 'El nombre del barbero es obligatorio.' });
@@ -145,6 +277,8 @@ app.post(
 
 app.put(
   '/api/barbers/:id',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     const updated = await repo.updateBarber(req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Barbero no encontrado.' });
@@ -155,6 +289,8 @@ app.put(
 
 app.delete(
   '/api/barbers/:id',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     await repo.deleteBarber(req.params.id);
     emitConfig('barber_deleted');
@@ -165,6 +301,8 @@ app.delete(
 // Payment Accounts CRUD
 app.post(
   '/api/payment-accounts',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     if (!req.body?.bankName?.trim() || !req.body?.accountNumber?.trim()) {
       return res.status(400).json({ error: 'Banco/método y número de cuenta son obligatorios.' });
@@ -177,6 +315,8 @@ app.post(
 
 app.put(
   '/api/payment-accounts/:id',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     const updated = await repo.updatePaymentAccount(req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Cuenta no encontrada.' });
@@ -187,6 +327,8 @@ app.put(
 
 app.delete(
   '/api/payment-accounts/:id',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     await repo.deletePaymentAccount(req.params.id);
     emitConfig('account_deleted');
@@ -197,6 +339,8 @@ app.delete(
 // Services CRUD
 app.post(
   '/api/services',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     if (!req.body?.name?.trim()) {
       return res.status(400).json({ error: 'El nombre del servicio es obligatorio.' });
@@ -209,6 +353,8 @@ app.post(
 
 app.put(
   '/api/services/:id',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     const updated = await repo.updateService(req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Servicio no encontrado.' });
@@ -219,6 +365,8 @@ app.put(
 
 app.delete(
   '/api/services/:id',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     await repo.deleteService(req.params.id);
     emitConfig('service_deleted');
@@ -292,6 +440,19 @@ app.post(
 app.patch(
   '/api/appointments/:id',
   wrap(async (req, res) => {
+    const keys = Object.keys(req.body || {});
+    const isClientCancelOnly = keys.length === 1 && keys[0] === 'status' && req.body.status === 'cancelled';
+    if (!isClientCancelOnly) {
+      const token = extractBearerToken(req);
+      if (!token) {
+        return res.status(401).json({ error: 'Debes iniciar sesión para modificar citas.' });
+      }
+      try {
+        verifyToken(token);
+      } catch {
+        return res.status(401).json({ error: 'Sesión expirada o inválida.' });
+      }
+    }
     const updated = await repo.updateAppointment(req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Cita no encontrada.' });
     emitAvailability(updated.date, updated.barberId, 'appointment_updated');
@@ -302,6 +463,7 @@ app.patch(
 // Blocks & Closed Days
 app.post(
   '/api/blocks/toggle',
+  requireAuth,
   wrap(async (req, res) => {
     const { date, time, barberId = 'all' } = req.body || {};
     if (!date || !time) return res.status(400).json({ error: 'Fecha y hora requeridas.' });
@@ -313,6 +475,7 @@ app.post(
 
 app.post(
   '/api/blocks/day',
+  requireAuth,
   wrap(async (req, res) => {
     const { date } = req.body || {};
     if (!date) return res.status(400).json({ error: 'Fecha requerida.' });
@@ -324,6 +487,8 @@ app.post(
 
 app.post(
   '/api/reset-demo',
+  requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     const business = await repo.resetDemo();
     emitConfig('demo_reset');

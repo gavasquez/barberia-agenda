@@ -10,6 +10,7 @@ import type {
   ServiceItem,
 } from '../../domain/entities/types';
 import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
+import { getStoredAuthToken } from '../../context/AuthContext';
 import { LocalStorageRepository } from './LocalStorageRepository';
 
 export class HttpApiRepository implements IBarberRepository {
@@ -22,10 +23,12 @@ export class HttpApiRepository implements IBarberRepository {
 
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const socketId = this.getSocketId?.();
+    const token = getStoredAuthToken();
     const res = await fetch(path, {
       headers: {
         'Content-Type': 'application/json',
         ...(socketId ? { 'x-socket-id': socketId } : {}),
+        ...(token && token !== 'static-demo-token' ? { Authorization: `Bearer ${token}` } : {}),
         ...(options.headers || {}),
       },
       ...options,

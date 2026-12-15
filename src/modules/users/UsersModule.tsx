@@ -1,0 +1,316 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { KeyRound, Plus, Shield, Trash2, UserCheck } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import type { UserRole } from '../../domain/entities/types';
+
+interface ManagedUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  active: boolean;
+}
+
+interface Props {
+  onNotify: (msg: string) => void;
+}
+
+export function UsersModule({ onNotify }: Props) {
+  const { user: currentUser, token, changePassword } = useAuth();
+  const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isStaticDemo, setIsStaticDemo] = useState(false);
+
+  const [newUser, setNewUser] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'barber' as UserRole,
+  });
+
+  const [pwdForm, setPwdForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [pwdError, setPwdError] = useState('');
+
+  const loadUsers = useCallback(async () => {
+    if (!token || token === 'static-demo-token') {
+      setIsStaticDemo(true);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch('/api/users', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        setIsStaticDemo(true);
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        setUsers(data.users || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || token === 'static-demo-token') return;
+    const res = await fetch('/api/users', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(newUser),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      onNotify(data.error || 'Error creando usuario');
+      return;
+    }
+    setNewUser({ name: '', email: '', password: '', role: 'barber' });
+    onNotify('Usuario creado');
+    loadUsers();
+  };
+
+  const handleToggleActive = async (u: ManagedUser) => {
+    if (!token || u.id === currentUser?.id) return;
+    await fetch(`/api/users/${u.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ active: !u.active }),
+    });
+    onNotify(u.active ? 'Usuario desactivado' : 'Usuario activado');
+    loadUsers();
+  };
+
+  const handleDeleteUser = async (u: ManagedUser) => {
+    if (!token || u.id === currentUser?.id) return;
+    const res = await fetch(`/api/users/${u.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      onNotify('Usuario eliminado');
+      loadUsers();
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError('');
+    if (pwdForm.newPassword.length < 6) {
+      setPwdError('La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      setPwdError('Las contraseñas nuevas no coinciden.');
+      return;
+    }
+    try {
+      await changePassword(pwdForm.currentPassword, pwdForm.newPassword);
+      setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      onNotify('Contraseña actualizada correctamente');
+    } catch (err) {
+      setPwdError(err instanceof Error ? err.message : 'Error al cambiar contraseña');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* CHANGE OWN PASSWORD */}
+      <form
+        onSubmit={handleChangePassword}
+        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3"
+      >
+        <div>
+          <h3 className="font-bold text-zinc-900 dark:text-white text-sm flex items-center gap-1.5">
+            <KeyRound className="w-4 h-4 text-amber-500" />
+            Cambiar mi contraseña ({currentUser?.email})
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Las contraseñas se almacenan encriptadas con bcrypt.
+          </p>
+        </div>
+
+        {pwdError && <div className="text-xs text-rose-500 font-semibold">{pwdError}</div>}
+
+        <div className="grid sm:grid-cols-3 gap-2">
+          <input
+            type="password"
+            required
+            value={pwdForm.currentPassword}
+            onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+            placeholder="Contraseña actual"
+            className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+          />
+          <input
+            type="password"
+            required
+            value={pwdForm.newPassword}
+            onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+            placeholder="Nueva contraseña (mín. 6)"
+            className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+          />
+          <input
+            type="password"
+            required
+            value={pwdForm.confirmPassword}
+            onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })}
+            placeholder="Confirmar nueva contraseña"
+            className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+          />
+        </div>
+        <button
+          type="submit"
+          className="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 text-xs font-extrabold cursor-pointer"
+        >
+          Actualizar contraseña
+        </button>
+      </form>
+
+      {/* MULTI-USER RBAC MANAGEMENT */}
+      {currentUser?.role === 'admin' && (
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
+          <div>
+            <h3 className="font-bold text-zinc-900 dark:text-white text-sm flex items-center gap-1.5">
+              <Shield className="w-4 h-4 text-amber-500" />
+              Usuarios y roles del sistema
+            </h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Crea accesos individuales para administradores, barberos o recepcionistas.
+            </p>
+          </div>
+
+          {isStaticDemo ? (
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300">
+              La gestión multiusuario está activa en el servidor con PostgreSQL (Render). En modo
+              estático (GitHub Pages) se usa solo el usuario demo local.
+            </div>
+          ) : loading ? (
+            <div className="py-6 text-center text-xs text-zinc-400">Cargando usuarios...</div>
+          ) : (
+            <>
+              <div className="space-y-2">
+                {users.map((u) => (
+                  <div
+                    key={u.id}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 text-xs"
+                  >
+                    <div>
+                      <div className="font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                        {u.name}
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] uppercase font-bold">
+                          {u.role}
+                        </span>
+                      </div>
+                      <div className="text-zinc-500">{u.email}</div>
+                    </div>
+
+                    {u.id !== currentUser.id && (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleActive(u)}
+                          className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
+                            u.active
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'
+                          }`}
+                        >
+                          {u.active ? 'Activo' : 'Inactivo'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(u)}
+                          className="p-1.5 rounded-lg bg-rose-500/15 text-rose-500 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                    {u.id === currentUser.id && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        <UserCheck className="w-3.5 h-3.5" /> Sesión actual
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <form
+                onSubmit={handleCreateUser}
+                className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5"
+              >
+                <div className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                  Crear nuevo usuario
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={newUser.name}
+                    onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                    placeholder="Nombre"
+                    className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={newUser.email}
+                    onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                    placeholder="correo@ejemplo.com"
+                    className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newUser.password}
+                    onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                    placeholder="Contraseña (mín. 6)"
+                    className="px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                  />
+                  <div className="flex gap-1.5">
+                    <select
+                      value={newUser.role}
+                      onChange={(e) =>
+                        setNewUser({ ...newUser, role: e.target.value as UserRole })
+                      }
+                      className="flex-1 px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="barber">Barbero</option>
+                      <option value="receptionist">Recepción</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 font-bold cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

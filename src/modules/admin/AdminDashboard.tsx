@@ -6,17 +6,20 @@ import {
   CreditCard,
   Image as ImageIcon,
   Lock,
+  LogOut,
   MessageCircle,
   Plus,
   RefreshCw,
   Scissors,
   Settings,
+  Shield,
   ShieldCheck,
   Unlock,
   Users,
   XCircle,
 } from 'lucide-react';
 import { useAppServices } from '../../context/AppServicesContext';
+import { useAuth } from '../../context/AuthContext';
 import type {
   AppConfigSnapshot,
   Appointment,
@@ -27,18 +30,29 @@ import { BarbersModule } from '../barbers/BarbersModule';
 import { ClientsModule } from '../clients/ClientsModule';
 import { PaymentsModule } from '../payments/PaymentsModule';
 import { SettingsModule } from '../settings/SettingsModule';
+import { UsersModule } from '../users/UsersModule';
 import { AvailabilityImageModule } from './components/AvailabilityImageModule';
 
-type AdminTab = 'agenda' | 'clients' | 'barbers' | 'payments' | 'schedule' | 'image' | 'settings';
+type AdminTab =
+  | 'agenda'
+  | 'clients'
+  | 'barbers'
+  | 'payments'
+  | 'schedule'
+  | 'image'
+  | 'settings'
+  | 'users';
 
 interface Props {
   config: AppConfigSnapshot;
   onConfigChanged: () => Promise<void>;
+  onLogout: () => void;
 }
 
-export function AdminDashboard({ config, onConfigChanged }: Props) {
+export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
   const { bookingService, configService, whatsappChannel, realtimeClient, realtimeConnected } =
     useAppServices();
+  const { user } = useAuth();
   const { business, barbers, paymentAccounts, services, today } = config;
 
   const [tab, setTab] = useState<AdminTab>('agenda');
@@ -164,6 +178,7 @@ export function AdminDashboard({ config, onConfigChanged }: Props) {
     { id: 'schedule', label: 'Bloqueos', icon: Lock },
     { id: 'image', label: 'Imagen Estados', icon: ImageIcon },
     { id: 'settings', label: 'Negocio y Footer', icon: Settings },
+    { id: 'users', label: 'Usuarios y Clave', icon: Shield },
   ];
 
   const selectedBarberName =
@@ -194,6 +209,11 @@ export function AdminDashboard({ config, onConfigChanged }: Props) {
             )}
           </div>
           <h1 className="text-lg sm:text-xl font-extrabold mt-0.5">{business.name}</h1>
+          {user && (
+            <div className="text-[11px] text-zinc-400 mt-0.5">
+              Sesión: <strong className="text-zinc-200">{user.name}</strong> ({user.role})
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <select
@@ -218,8 +238,18 @@ export function AdminDashboard({ config, onConfigChanged }: Props) {
             type="button"
             onClick={loadDayData}
             className="p-2.5 min-h-[40px] rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+            title="Refrescar"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="px-3 py-2.5 min-h-[40px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            title="Cerrar sesión"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Salir
           </button>
         </div>
       </div>
@@ -517,6 +547,8 @@ export function AdminDashboard({ config, onConfigChanged }: Props) {
           onNotify={showToast}
         />
       )}
+
+      {tab === 'users' && <UsersModule onNotify={showToast} />}
 
       {/* MANUAL APPOINTMENT MODAL */}
       {showManualModal && (

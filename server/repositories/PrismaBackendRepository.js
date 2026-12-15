@@ -60,8 +60,10 @@ export class PrismaBackendRepository {
       this.prisma.service.findMany({ orderBy: { createdAt: 'asc' } }),
     ]);
 
+    const { adminPin: _hidden, ...publicBusiness } = business || {};
+
     return {
-      business,
+      business: publicBusiness,
       barbers,
       paymentAccounts,
       services,
@@ -349,5 +351,64 @@ export class PrismaBackendRepository {
     ]);
     await seedDatabase(this.prisma);
     return this.prisma.businessConfig.findUnique({ where: { id: 'default' } });
+  }
+
+  // Users (Auth & RBAC)
+  async findUserByEmail(email) {
+    return this.prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
+  }
+
+  async findUserById(id) {
+    return this.prisma.user.findUnique({ where: { id } });
+  }
+
+  async listUsers() {
+    return this.prisma.user.findMany({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, email: true, name: true, role: true, active: true, createdAt: true },
+    });
+  }
+
+  async createUser({ name, email, passwordHash, role = 'barber' }) {
+    try {
+      return await this.prisma.user.create({
+        data: {
+          name: name.trim(),
+          email: email.toLowerCase().trim(),
+          passwordHash,
+          role,
+          active: true,
+        },
+        select: { id: true, email: true, name: true, role: true, active: true, createdAt: true },
+      });
+    } catch (err) {
+      if (err?.code === 'P2002') {
+        const dup = new Error('Ya existe un usuario con ese correo electrónico.');
+        dup.statusCode = 409;
+        throw dup;
+      }
+      throw err;
+    }
+  }
+
+  async updateUser(id, patch) {
+    try {
+      const data = {};
+      if (patch.name !== undefined) data.name = patch.name.trim();
+      if (patch.role !== undefined) data.role = patch.role;
+      if (patch.active !== undefined) data.active = Boolean(patch.active);
+      if (patch.passwordHash !== undefined) data.passwordHash = patch.passwordHash;
+      return await this.prisma.user.update({
+        where: { id },
+        data,
+        select: { id: true, email: true, name: true, role: true, active: true, createdAt: true },
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async deleteUser(id) {
+    await this.prisma.user.delete({ where: { id } }).catch(() => {});
   }
 }
