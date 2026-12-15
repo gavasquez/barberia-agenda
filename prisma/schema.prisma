@@ -1,0 +1,166 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  barber
+  receptionist
+  client
+}
+
+enum AppointmentStatus {
+  pre_confirmed
+  pending
+  confirmed
+  completed
+  cancelled
+}
+
+model BusinessConfig {
+  id                     String   @id @default("default")
+  name                   String
+  tagline                String   @default("")
+  description            String   @default("")
+  whatsapp               String   @default("")
+  phone                  String   @default("")
+  email                  String   @default("")
+  city                   String   @default("")
+  address                String   @default("")
+  mapsUrl                String   @default("")
+  scheduleText           String   @default("")
+  instagram              String   @default("")
+  facebook               String   @default("")
+  tiktok                 String   @default("")
+  footerNote             String   @default("")
+  heroImageUrl           String   @default("")
+  openTime               String   @default("09:00")
+  closeTime              String   @default("20:00")
+  lunchStart             String   @default("13:00")
+  lunchEnd               String   @default("14:00")
+  slotInterval           Int      @default(30)
+  closedWeekdays         Int[]    @default([])
+  depositEnabled         Boolean  @default(true)
+  depositPercentage      Int      @default(30)
+  depositDeadlineMinutes Int      @default(30)
+  adminPin               String   @default("1234")
+  updatedAt              DateTime @updatedAt
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(barber)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Barber {
+  id           String        @id @default(cuid())
+  name         String
+  role         String        @default("Barbero")
+  bio          String        @default("")
+  avatarColor  String        @default("#d97706")
+  photoUrl     String        @default("")
+  whatsapp     String        @default("")
+  active       Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  appointments Appointment[]
+
+  @@index([active])
+}
+
+model PaymentAccount {
+  id            String   @id @default(cuid())
+  bankName      String
+  accountType   String   @default("Cuenta")
+  accountNumber String
+  accountHolder String   @default("")
+  notes         String   @default("")
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+}
+
+model Service {
+  id           String        @id @default(cuid())
+  name         String
+  category     String        @default("Cortes")
+  description  String        @default("")
+  duration     Int           @default(30)
+  price        Int           @default(20000)
+  active       Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  appointments Appointment[]
+
+  @@index([active, category])
+}
+
+model Client {
+  id           String        @id @default(cuid())
+  phone        String        @unique
+  name         String
+  notes        String        @default("")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  appointments Appointment[]
+}
+
+model Appointment {
+  id                  String            @id @default(cuid())
+  code                String            @unique
+  date                String
+  time                String
+  barberId            String
+  barberName          String
+  barber              Barber            @relation(fields: [barberId], references: [id], onDelete: Restrict)
+  serviceId           String
+  serviceName         String
+  service             Service           @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  clientId            String?
+  client              Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  duration            Int
+  price               Int
+  depositRequired     Boolean           @default(false)
+  depositPercentage   Int               @default(0)
+  depositAmount       Int               @default(0)
+  remainingAmount     Int               @default(0)
+  depositPaid         Boolean           @default(false)
+  paymentAccountLabel String            @default("")
+  paymentReference    String            @default("")
+  clientName          String
+  clientPhone         String
+  notes               String            @default("")
+  status              AppointmentStatus @default(pre_confirmed)
+  /// Populated as "${barberId}__${date}__${time}" while active; NULL when cancelled.
+  /// Enforces atomic anti-double-booking at the PostgreSQL index level.
+  activeSlotKey       String?           @unique
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@index([date, barberId])
+  @@index([clientPhone])
+  @@index([status])
+}
+
+model BlockedSlot {
+  id       String @id @default(cuid())
+  date     String
+  time     String
+  barberId String @default("all")
+
+  @@unique([date, time, barberId])
+  @@index([date])
+}
+
+model ClosedDate {
+  id   String @id @default(cuid())
+  date String @unique
+}

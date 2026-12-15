@@ -6,10 +6,16 @@
   "scripts": {
     "dev:server": "node server/index.js",
     "dev:client": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "node prisma/seed.js"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "lucide-react": "^0.511.0",
@@ -23,6 +29,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.5.0",
+    "prisma": "^6.19.3",
     "tailwindcss": "^4.1.0",
     "typescript": "^7.0.2",
     "vite": "^6.3.0"
