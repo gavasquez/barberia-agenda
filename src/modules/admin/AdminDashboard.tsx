@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Ban,
   BarChart3,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   FileSpreadsheet,
   Image as ImageIcon,
@@ -77,6 +79,9 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
       : 'Usuario';
 
   const [tab, setTab] = useState<AdminTab>('agenda');
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
   const [selectedDate, setSelectedDate] = useState(today);
   const [filterBarberId, setFilterBarberId] = useState<string>(lockedBarberId || 'all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -252,6 +257,23 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     }
   }, [navItems, tab]);
 
+  const updateTabsScrollState = useCallback(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateTabsScrollState();
+    window.addEventListener('resize', updateTabsScrollState);
+    return () => window.removeEventListener('resize', updateTabsScrollState);
+  }, [updateTabsScrollState, navItems.length]);
+
+  const scrollTabsBy = (delta: number) => {
+    tabsScrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
   const filteredAppointments = appointments.filter((a) => {
     if (statusFilter !== 'all' && a.status !== statusFilter) return false;
     if (agendaSearch.trim()) {
@@ -376,26 +398,70 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         </div>
       </div>
 
-      {/* MODULE TABS */}
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
+      {/* MODULE TABS SLIDER */}
+      <div className="relative flex items-center">
+        {canScrollLeft && (
+          <div className="absolute left-0 top-0 bottom-1 z-10 flex items-center pr-6 bg-gradient-to-r from-zinc-50 via-zinc-50/90 to-transparent dark:from-zinc-950 dark:via-zinc-950/90">
             <button
-              key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer ${
-                tab === item.id
-                  ? 'bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950'
-                  : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:border-amber-500/60'
-              }`}
+              onClick={() => scrollTabsBy(-240)}
+              aria-label="Desplazar menú a la izquierda"
+              className="w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-amber-500 hover:text-amber-500 shadow-md flex items-center justify-center transition cursor-pointer"
             >
-              <Icon className="w-3.5 h-3.5" />
-              {item.label}
+              <ChevronLeft className="w-4 h-4" />
             </button>
-          );
-        })}
+          </div>
+        )}
+
+        <div
+          ref={tabsScrollRef}
+          onScroll={updateTabsScrollState}
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && tabsScrollRef.current) {
+              tabsScrollRef.current.scrollLeft += e.deltaY;
+            }
+          }}
+          className="flex gap-1.5 overflow-x-auto no-scrollbar scroll-smooth snap-x pb-1 w-full px-1"
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={(e) => {
+                  setTab(item.id);
+                  e.currentTarget.scrollIntoView({
+                    behavior: 'smooth',
+                    inline: 'center',
+                    block: 'nearest',
+                  });
+                }}
+                className={`snap-start shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer ${
+                  tab === item.id
+                    ? 'bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 shadow-xs'
+                    : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:border-amber-500/60'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {canScrollRight && (
+          <div className="absolute right-0 top-0 bottom-1 z-10 flex items-center pl-6 bg-gradient-to-l from-zinc-50 via-zinc-50/90 to-transparent dark:from-zinc-950 dark:via-zinc-950/90">
+            <button
+              type="button"
+              onClick={() => scrollTabsBy(240)}
+              aria-label="Desplazar menú a la derecha"
+              className="w-8 h-8 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-amber-500 hover:text-amber-500 shadow-md flex items-center justify-center transition cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* AGENDA TAB */}
