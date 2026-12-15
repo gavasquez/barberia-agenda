@@ -1,21 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { KeyRound, Plus, Shield, Trash2, UserCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import type { UserRole } from '../../domain/entities/types';
+import type { Barber, UserRole } from '../../domain/entities/types';
 
 interface ManagedUser {
   id: string;
   email: string;
   name: string;
   role: UserRole;
+  barberId?: string | null;
   active: boolean;
 }
 
 interface Props {
+  barbers: Barber[];
   onNotify: (msg: string) => void;
 }
 
-export function UsersModule({ onNotify }: Props) {
+export function UsersModule({ barbers, onNotify }: Props) {
   const { user: currentUser, token, changePassword } = useAuth();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,6 +28,7 @@ export function UsersModule({ onNotify }: Props) {
     email: '',
     password: '',
     role: 'barber' as UserRole,
+    barberId: barbers[0]?.id || '',
   });
 
   const [pwdForm, setPwdForm] = useState({
@@ -80,7 +83,13 @@ export function UsersModule({ onNotify }: Props) {
       onNotify(data.error || 'Error creando usuario');
       return;
     }
-    setNewUser({ name: '', email: '', password: '', role: 'barber' });
+    setNewUser({
+      name: '',
+      email: '',
+      password: '',
+      role: 'barber',
+      barberId: barbers[0]?.id || '',
+    });
     onNotify('Usuario creado');
     loadUsers();
   };
@@ -213,11 +222,16 @@ export function UsersModule({ onNotify }: Props) {
                     className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 text-xs"
                   >
                     <div>
-                      <div className="font-bold text-zinc-900 dark:text-white flex items-center gap-2">
+                      <div className="font-bold text-zinc-900 dark:text-white flex items-center gap-2 flex-wrap">
                         {u.name}
                         <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] uppercase font-bold">
                           {u.role}
                         </span>
+                        {u.role === 'barber' && u.barberId && (
+                          <span className="px-2 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-semibold">
+                            Barbero: {barbers.find((b) => b.id === u.barberId)?.name || u.barberId}
+                          </span>
+                        )}
                       </div>
                       <div className="text-zinc-500">{u.email}</div>
                     </div>
@@ -306,6 +320,26 @@ export function UsersModule({ onNotify }: Props) {
                     </button>
                   </div>
                 </div>
+                {newUser.role === 'barber' && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      Barbero asociado (solo verá su agenda e ingresos):
+                    </label>
+                    <select
+                      required
+                      value={newUser.barberId}
+                      onChange={(e) => setNewUser({ ...newUser, barberId: e.target.value })}
+                      className="px-3 py-1.5 text-xs border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                    >
+                      <option value="">Selecciona un barbero...</option>
+                      {barbers.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name} ({b.role})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </form>
             </>
           )}

@@ -328,6 +328,23 @@ export function SettingsModule({ business, services, onChanged, onNotify }: Prop
                 className="w-full px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
               />
             </div>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                Margen entre turnos
+              </label>
+              <select
+                value={Number(form.bufferMinutes ?? 10)}
+                onChange={(e) => setForm({ ...form, bufferMinutes: Number(e.target.value) })}
+                className="w-full px-2.5 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              >
+                <option value={0}>0 min (sin espacio)</option>
+                <option value={5}>5 minutos</option>
+                <option value={10}>10 minutos</option>
+                <option value={15}>15 minutos</option>
+                <option value={20}>20 minutos</option>
+                <option value={30}>30 minutos</option>
+              </select>
+            </div>
           </div>
         </div>
 

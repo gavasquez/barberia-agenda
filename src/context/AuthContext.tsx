@@ -6,6 +6,7 @@ export interface AuthUser {
   email: string;
   name: string;
   role: UserRole;
+  barberId?: string | null;
 }
 
 interface AuthContextValue {

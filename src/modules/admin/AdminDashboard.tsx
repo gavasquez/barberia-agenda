@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Ban,
+  BarChart3,
   Calendar,
   CheckCircle2,
   CreditCard,
@@ -11,6 +12,7 @@ import {
   Plus,
   RefreshCw,
   Scissors,
+  Search,
   Settings,
   Shield,
   ShieldCheck,
@@ -26,6 +28,7 @@ import type {
   DayAvailability,
 } from '../../domain/entities/types';
 import { formatCOP, formatFullDate, formatTime12h } from '../../shared/utils/format';
+import { AccountingModule } from '../accounting/AccountingModule';
 import { BarbersModule } from '../barbers/BarbersModule';
 import { ClientsModule } from '../clients/ClientsModule';
 import { PaymentsModule } from '../payments/PaymentsModule';
@@ -35,6 +38,7 @@ import { AvailabilityImageModule } from './components/AvailabilityImageModule';
 
 type AdminTab =
   | 'agenda'
+  | 'accounting'
   | 'clients'
   | 'barbers'
   | 'payments'
@@ -55,10 +59,21 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
   const { user } = useAuth();
   const { business, barbers, paymentAccounts, services, today } = config;
 
+  const isBarberRole = user?.role === 'barber';
+  const lockedBarberId = isBarberRole ? user?.barberId || barbers[0]?.id || null : null;
+
   const [tab, setTab] = useState<AdminTab>('agenda');
   const [selectedDate, setSelectedDate] = useState(today);
-  const [filterBarberId, setFilterBarberId] = useState<string>('all');
+  const [filterBarberId, setFilterBarberId] = useState<string>(lockedBarberId || 'all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [agendaSearch, setAgendaSearch] = useState<string>('');
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+
+  useEffect(() => {
+    if (lockedBarberId) {
+      setFilterBarberId(lockedBarberId);
+    }
+  }, [lockedBarberId]);
   const [dayAvailability, setDayAvailability] = useState<DayAvailability | null>(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
@@ -180,16 +195,41 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     }
   };
 
-  const navItems: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'agenda', label: 'Agenda', icon: Calendar },
-    { id: 'clients', label: 'Clientes', icon: Users },
-    { id: 'barbers', label: 'Barberos', icon: Scissors },
-    { id: 'payments', label: 'Abono y Cuentas', icon: CreditCard },
-    { id: 'schedule', label: 'Bloqueos', icon: Lock },
-    { id: 'image', label: 'Imagen Estados', icon: ImageIcon },
-    { id: 'settings', label: 'Negocio y Footer', icon: Settings },
-    { id: 'users', label: 'Usuarios y Clave', icon: Shield },
+  const allNavItems: {
+    id: AdminTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    roles: Array<'admin' | 'barber' | 'receptionist' | 'client'>;
+  }[] = [
+    { id: 'agenda', label: isBarberRole ? 'Mi Agenda' : 'Agenda', icon: Calendar, roles: ['admin', 'barber', 'receptionist'] },
+    { id: 'accounting', label: isBarberRole ? 'Mis Ingresos' : 'Contabilidad', icon: BarChart3, roles: ['admin', 'barber', 'receptionist'] },
+    { id: 'clients', label: 'Clientes', icon: Users, roles: ['admin', 'receptionist'] },
+    { id: 'barbers', label: 'Barberos', icon: Scissors, roles: ['admin'] },
+    { id: 'payments', label: 'Abono y Cuentas', icon: CreditCard, roles: ['admin'] },
+    { id: 'schedule', label: isBarberRole ? 'Mis Bloqueos' : 'Bloqueos', icon: Lock, roles: ['admin', 'barber', 'receptionist'] },
+    { id: 'image', label: 'Imagen Estados', icon: ImageIcon, roles: ['admin', 'barber', 'receptionist'] },
+    { id: 'settings', label: 'Negocio y Footer', icon: Settings, roles: ['admin'] },
+    { id: 'users', label: isBarberRole ? 'Mi Clave' : 'Usuarios y Clave', icon: Shield, roles: ['admin', 'barber', 'receptionist'] },
   ];
+
+  const navItems = allNavItems.filter((item) =>
+    user?.role ? item.roles.includes(user.role) : true
+  );
+
+  const filteredAppointments = appointments.filter((a) => {
+    if (statusFilter !== 'all' && a.status !== statusFilter) return false;
+    if (agendaSearch.trim()) {
+      const q = agendaSearch.toLowerCase();
+      return (
+        a.clientName.toLowerCase().includes(q) ||
+        a.clientPhone.toLowerCase().includes(q) ||
+        (a.clientDocument || '').toLowerCase().includes(q) ||
+        a.code.toLowerCase().includes(q) ||
+        a.serviceName.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
 
   const selectedBarberName =
     filterBarberId === 'all'
@@ -226,18 +266,24 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <select
-            value={filterBarberId}
-            onChange={(e) => setFilterBarberId(e.target.value)}
-            className="flex-1 sm:flex-none bg-zinc-950 border border-zinc-700 text-white text-xs font-semibold rounded-xl px-3 py-2.5 min-h-[40px]"
-          >
-            <option value="all">Todos los barberos</option>
-            {barbers.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+          {!isBarberRole ? (
+            <select
+              value={filterBarberId}
+              onChange={(e) => setFilterBarberId(e.target.value)}
+              className="flex-1 sm:flex-none bg-zinc-950 border border-zinc-700 text-white text-xs font-semibold rounded-xl px-3 py-2.5 min-h-[40px]"
+            >
+              <option value="all">Todos los barberos</option>
+              {barbers.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+              Agenda de: {selectedBarberName}
+            </span>
+          )}
           <input
             type="date"
             value={selectedDate}
@@ -319,7 +365,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
       {/* AGENDA TAB */}
       {tab === 'agenda' && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-zinc-700 dark:text-zinc-300 capitalize">
               {formatFullDate(selectedDate)} · {selectedBarberName}
             </h2>
@@ -333,13 +379,51 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
             </button>
           </div>
 
-          {appointments.length === 0 ? (
+          {/* AGENDA FILTERS */}
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[180px]">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={agendaSearch}
+                onChange={(e) => setAgendaSearch(e.target.value)}
+                placeholder="Filtrar por cliente, documento, código o servicio..."
+                className="w-full pl-8 pr-3 py-1.5 text-xs border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  ['all', 'Todas'],
+                  ['pre_confirmed', 'Pre-confirmadas'],
+                  ['confirmed', 'Confirmadas'],
+                  ['completed', 'Completadas'],
+                  ['cancelled', 'Canceladas'],
+                ] as const
+              ).map(([st, label]) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition ${
+                    statusFilter === st
+                      ? 'bg-amber-500 text-zinc-950'
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredAppointments.length === 0 ? (
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-10 text-center text-sm text-zinc-500">
               No hay citas registradas para este filtro.
             </div>
           ) : (
             <div className="space-y-2.5">
-              {appointments.map((apt) => (
+              {filteredAppointments.map((apt) => (
                 <div
                   key={apt.id}
                   className={`bg-white dark:bg-zinc-900 border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${
@@ -452,7 +536,17 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         </div>
       )}
 
-      {tab === 'clients' && <ClientsModule business={business} onNotify={showToast} />}
+      {tab === 'accounting' && (
+        <AccountingModule
+          today={today}
+          barbers={barbers}
+          lockedBarberId={lockedBarberId}
+        />
+      )}
+
+      {tab === 'clients' && !isBarberRole && (
+        <ClientsModule business={business} onNotify={showToast} />
+      )}
 
       {tab === 'barbers' && (
         <BarbersModule
@@ -482,18 +576,20 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                 Haz clic en una hora para bloquearla o liberarla.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleToggleClosedDay}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                dayAvailability?.isClosedDay
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-rose-500/15 text-rose-500'
-              }`}
-            >
-              <Ban className="w-3.5 h-3.5" />
-              {dayAvailability?.isClosedDay ? 'Reabrir día' : 'Cerrar día completo'}
-            </button>
+            {!isBarberRole && (
+              <button
+                type="button"
+                onClick={handleToggleClosedDay}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                  dayAvailability?.isClosedDay
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-rose-500/15 text-rose-500'
+                }`}
+              >
+                <Ban className="w-3.5 h-3.5" />
+                {dayAvailability?.isClosedDay ? 'Reabrir día' : 'Cerrar día completo'}
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
@@ -501,19 +597,20 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
               const isBooked = slot.status === 'booked';
               const isBlocked = slot.status === 'blocked';
               const isLunch = slot.status === 'lunch';
+              const isPast = slot.status === 'past';
               return (
                 <button
                   key={slot.time}
                   type="button"
-                  disabled={isBooked || isLunch || dayAvailability?.isClosedDay}
+                  disabled={isBooked || isLunch || isPast || dayAvailability?.isClosedDay}
                   onClick={() => handleToggleSlotBlock(slot.time)}
                   className={`py-2.5 px-2 rounded-xl border text-xs font-bold flex flex-col items-center gap-0.5 ${
                     isBooked
                       ? 'bg-amber-500/10 border-amber-500/30 text-amber-500 cursor-not-allowed'
                       : isBlocked
                       ? 'bg-rose-500/15 border-rose-500/40 text-rose-500 cursor-pointer'
-                      : isLunch
-                      ? 'bg-zinc-100 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-400 cursor-not-allowed'
+                      : isLunch || isPast
+                      ? 'bg-zinc-100 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-400 cursor-not-allowed opacity-60'
                       : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer'
                   }`}
                 >
@@ -527,6 +624,8 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                       </>
                     ) : isLunch ? (
                       'Almuerzo'
+                    ) : isPast ? (
+                      'Pasada'
                     ) : (
                       <>
                         <Unlock className="w-2.5 h-2.5" /> Libre
@@ -558,7 +657,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         />
       )}
 
-      {tab === 'users' && <UsersModule onNotify={showToast} />}
+      {tab === 'users' && <UsersModule barbers={barbers} onNotify={showToast} />}
 
       {/* MANUAL APPOINTMENT MODAL */}
       {showManualModal && (

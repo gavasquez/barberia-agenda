@@ -13,7 +13,8 @@ export type SlotStatus =
   | 'blocked'
   | 'lunch'
   | 'closed'
-  | 'unavailable';
+  | 'unavailable'
+  | 'past';
 
 export interface BusinessConfig {
   name: string;
@@ -36,6 +37,7 @@ export interface BusinessConfig {
   lunchStart: string;
   lunchEnd: string;
   slotInterval: number;
+  bufferMinutes?: number;
   closedWeekdays: number[];
   depositEnabled: boolean;
   depositPercentage: number;

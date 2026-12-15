@@ -24,6 +24,7 @@ export function signToken(user) {
       email: user.email,
       name: user.name,
       role: user.role,
+      barberId: user.barberId || null,
     },
     getSecret(),
     { expiresIn: TOKEN_TTL }

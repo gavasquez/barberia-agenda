@@ -349,7 +349,7 @@ export class JsonBackendRepository {
     return (data.users || []).map(({ passwordHash: _p, ...u }) => u);
   }
 
-  async createUser({ name, email, passwordHash, role = 'barber' }) {
+  async createUser({ name, email, passwordHash, role = 'barber', barberId = null }) {
     const data = loadData();
     if (!data.users) data.users = [];
     const normalized = email.toLowerCase().trim();
@@ -364,6 +364,7 @@ export class JsonBackendRepository {
       name: name.trim(),
       passwordHash,
       role,
+      barberId: role === 'barber' && barberId ? barberId : null,
       active: true,
       createdAt: new Date().toISOString(),
     };
@@ -377,7 +378,7 @@ export class JsonBackendRepository {
     const data = loadData();
     const idx = (data.users || []).findIndex((u) => u.id === id);
     if (idx === -1) return null;
-    const allowed = ['name', 'role', 'active', 'passwordHash'];
+    const allowed = ['name', 'role', 'barberId', 'active', 'passwordHash'];
     for (const k of allowed) {
       if (patch[k] !== undefined) data.users[idx][k] = patch[k];
     }

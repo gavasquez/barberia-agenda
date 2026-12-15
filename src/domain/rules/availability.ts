@@ -64,6 +64,18 @@ function getBlockedForBarber(
   return [...new Set([...specific, ...globalBlocked])];
 }
 
+export function getBogotaNowMinutes(): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Bogota',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const h = Number(parts.find((p) => p.type === 'hour')?.value || 0);
+  const m = Number(parts.find((p) => p.type === 'minute')?.value || 0);
+  return h * 60 + m;
+}
+
 export function computeBarberDaySlots(
   data: PersistedStore,
   dateStr: string,
@@ -73,6 +85,10 @@ export function computeBarberDaySlots(
   const { business, appointments, blockedSlots, closedDates } = data;
   const dateObj = new Date(`${dateStr}T12:00:00`);
   const weekday = dateObj.getDay();
+  const todayStr = getBogotaDateStr(0);
+  const nowMinutes = getBogotaNowMinutes();
+  const isPastDay = dateStr < todayStr;
+  const isToday = dateStr === todayStr;
 
   const isClosedDay =
     closedDates.includes(dateStr) ||
@@ -83,6 +99,7 @@ export function computeBarberDaySlots(
   const lunchStart = business.lunchStart ? timeToMinutes(business.lunchStart) : null;
   const lunchEnd = business.lunchEnd ? timeToMinutes(business.lunchEnd) : null;
   const interval = business.slotInterval || 30;
+  const buffer = Math.max(0, Number(business.bufferMinutes ?? 10));
 
   const barberAppointments: Appointment[] = appointments.filter(
     (a) => a.date === dateStr && a.barberId === barberId && a.status !== 'cancelled'
@@ -133,6 +150,11 @@ export function computeBarberDaySlots(
       continue;
     }
 
+    if (isPastDay || (isToday && mins <= nowMinutes)) {
+      slots.push({ time, label: formatTime12h(time), status: 'past' });
+      continue;
+    }
+
     let fits = endMins <= closeMins;
     if (fits && lunchStart !== null && lunchEnd !== null) {
       if (mins < lunchEnd && endMins > lunchStart) fits = false;
@@ -140,8 +162,9 @@ export function computeBarberDaySlots(
     if (fits) {
       for (const a of barberAppointments) {
         const aStart = timeToMinutes(a.time);
-        const aEnd = aStart + (a.duration || 30);
-        if (mins < aEnd && endMins > aStart) {
+        const aEnd = aStart + (a.duration || 30) + buffer;
+        const reqEnd = endMins + buffer;
+        if (mins < aEnd && reqEnd > aStart) {
           fits = false;
           break;
         }
@@ -211,6 +234,9 @@ export function computeAggregatedDaySlots(
     }
     if (slot.status === 'lunch') {
       return { time: slot.time, label: slot.label, status: 'lunch', availableBarberIds: [] };
+    }
+    if (perBarber.every((pb) => pb.slots[idx]?.status === 'past')) {
+      return { time: slot.time, label: slot.label, status: 'past', availableBarberIds: [] };
     }
     if (freeBarbers.length > 0) {
       return {

@@ -141,7 +141,13 @@ app.post(
     const token = signToken(user);
     res.json({
       token,
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        barberId: user.barberId || null,
+      },
     });
   })
 );
@@ -155,7 +161,13 @@ app.get(
       return res.status(401).json({ error: 'Usuario inactivo o no encontrado.' });
     }
     res.json({
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        barberId: user.barberId || null,
+      },
     });
   })
 );
@@ -197,14 +209,25 @@ app.post(
   requireAuth,
   requireRole('admin'),
   wrap(async (req, res) => {
-    const { name, email, password, role = 'barber' } = req.body || {};
+    const { name, email, password, role = 'barber', barberId = null } = req.body || {};
     if (!name?.trim() || !email?.trim() || !password || password.length < 6) {
       return res.status(400).json({
         error: 'Nombre, correo y contraseña (mínimo 6 caracteres) son obligatorios.',
       });
     }
+    if (role === 'barber' && !barberId) {
+      return res.status(400).json({
+        error: 'Debes seleccionar el barbero asociado para usuarios con rol Barbero.',
+      });
+    }
     const passwordHash = await hashPassword(password);
-    const created = await repo.createUser({ name, email, passwordHash, role });
+    const created = await repo.createUser({
+      name,
+      email,
+      passwordHash,
+      role,
+      barberId: role === 'barber' ? barberId : null,
+    });
     res.status(201).json(created);
   })
 );
@@ -518,8 +541,10 @@ app.post(
   wrap(async (req, res) => {
     const { date, time, barberId = 'all' } = req.body || {};
     if (!date || !time) return res.status(400).json({ error: 'Fecha y hora requeridas.' });
-    const blockedSlots = await repo.toggleSlotBlock(date, time, barberId);
-    emitAvailability(date, barberId, 'slot_block_toggled');
+    const effectiveBarberId =
+      req.user.role === 'barber' && req.user.barberId ? req.user.barberId : barberId;
+    const blockedSlots = await repo.toggleSlotBlock(date, time, effectiveBarberId);
+    emitAvailability(date, effectiveBarberId, 'slot_block_toggled');
     res.json({ blockedSlots });
   })
 );
@@ -527,12 +552,120 @@ app.post(
 app.post(
   '/api/blocks/day',
   requireAuth,
+  requireRole('admin'),
   wrap(async (req, res) => {
     const { date } = req.body || {};
     if (!date) return res.status(400).json({ error: 'Fecha requerida.' });
     const isClosedDay = await repo.toggleClosedDay(date);
     emitAvailability(date, 'any', 'closed_day_toggled');
     res.json({ isClosedDay });
+  })
+);
+
+// Accounting / Daily Revenue Report (barbers automatically scoped to own barberId)
+app.get(
+  '/api/accounting',
+  requireAuth,
+  wrap(async (req, res) => {
+    const today = getBogotaDateStr(0);
+    const from = String(req.query.from || today);
+    const to = String(req.query.to || today);
+    const requestedBarber = String(req.query.barberId || 'all');
+    const effectiveBarberId =
+      req.user.role === 'barber' && req.user.barberId ? req.user.barberId : requestedBarber;
+
+    const all = await repo.listAppointments({
+      barberId: effectiveBarberId !== 'all' ? effectiveBarberId : undefined,
+    });
+    const inRange = all.filter((a) => a.date >= from && a.date <= to);
+    const active = inRange.filter((a) => a.status !== 'cancelled');
+    const cancelled = inRange.filter((a) => a.status === 'cancelled');
+
+    const totalRevenue = active.reduce((s, a) => s + Number(a.price || 0), 0);
+    const completedRevenue = active
+      .filter((a) => a.status === 'completed')
+      .reduce((s, a) => s + Number(a.price || 0), 0);
+    const depositsCollected = active
+      .filter((a) => a.depositPaid)
+      .reduce((s, a) => s + Number(a.depositAmount || 0), 0);
+    const pendingDeposits = active
+      .filter((a) => a.depositRequired && !a.depositPaid)
+      .reduce((s, a) => s + Number(a.depositAmount || 0), 0);
+    const remainingToCollect = active
+      .filter((a) => a.status !== 'completed')
+      .reduce(
+        (s, a) => s + (a.depositPaid ? Number(a.remainingAmount || 0) : Number(a.price || 0)),
+        0
+      );
+
+    const dayMap = new Map();
+    for (const a of active) {
+      const cur = dayMap.get(a.date) || {
+        date: a.date,
+        appointments: 0,
+        completed: 0,
+        depositsCollected: 0,
+        totalRevenue: 0,
+      };
+      cur.appointments += 1;
+      if (a.status === 'completed') cur.completed += 1;
+      if (a.depositPaid) cur.depositsCollected += Number(a.depositAmount || 0);
+      cur.totalRevenue += Number(a.price || 0);
+      dayMap.set(a.date, cur);
+    }
+    const byDay = Array.from(dayMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+
+    const barberMap = new Map();
+    for (const a of active) {
+      const cur = barberMap.get(a.barberId) || {
+        barberId: a.barberId,
+        barberName: a.barberName,
+        appointments: 0,
+        completed: 0,
+        depositsCollected: 0,
+        totalRevenue: 0,
+      };
+      cur.appointments += 1;
+      if (a.status === 'completed') cur.completed += 1;
+      if (a.depositPaid) cur.depositsCollected += Number(a.depositAmount || 0);
+      cur.totalRevenue += Number(a.price || 0);
+      barberMap.set(a.barberId, cur);
+    }
+    const byBarber = Array.from(barberMap.values()).sort(
+      (a, b) => b.totalRevenue - a.totalRevenue
+    );
+
+    const payMap = new Map();
+    for (const a of active) {
+      const label = a.paymentAccountLabel?.trim() || 'Efectivo / En sitio';
+      const cur = payMap.get(label) || { label, count: 0, deposits: 0, total: 0 };
+      cur.count += 1;
+      if (a.depositPaid) cur.deposits += Number(a.depositAmount || 0);
+      cur.total += Number(a.price || 0);
+      payMap.set(label, cur);
+    }
+    const byPaymentMethod = Array.from(payMap.values()).sort((a, b) => b.total - a.total);
+
+    res.json({
+      from,
+      to,
+      barberId: effectiveBarberId,
+      summary: {
+        totalAppointments: active.length,
+        cancelledAppointments: cancelled.length,
+        completedAppointments: active.filter((a) => a.status === 'completed').length,
+        totalRevenue,
+        completedRevenue,
+        depositsCollected,
+        pendingDeposits,
+        remainingToCollect,
+        averageTicket: active.length > 0 ? Math.round(totalRevenue / active.length) : 0,
+      },
+      byDay,
+      byBarber,
+      byPaymentMethod,
+      transactions: active,
+    });
   })
 );
 

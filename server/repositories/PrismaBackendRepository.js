@@ -397,11 +397,19 @@ export class PrismaBackendRepository {
   async listUsers() {
     return this.prisma.user.findMany({
       orderBy: { createdAt: 'asc' },
-      select: { id: true, email: true, name: true, role: true, active: true, createdAt: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        barberId: true,
+        active: true,
+        createdAt: true,
+      },
     });
   }
 
-  async createUser({ name, email, passwordHash, role = 'barber' }) {
+  async createUser({ name, email, passwordHash, role = 'barber', barberId = null }) {
     try {
       return await this.prisma.user.create({
         data: {
@@ -409,9 +417,18 @@ export class PrismaBackendRepository {
           email: email.toLowerCase().trim(),
           passwordHash,
           role,
+          barberId: role === 'barber' && barberId ? barberId : null,
           active: true,
         },
-        select: { id: true, email: true, name: true, role: true, active: true, createdAt: true },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          barberId: true,
+          active: true,
+          createdAt: true,
+        },
       });
     } catch (err) {
       if (err?.code === 'P2002') {
@@ -428,12 +445,21 @@ export class PrismaBackendRepository {
       const data = {};
       if (patch.name !== undefined) data.name = patch.name.trim();
       if (patch.role !== undefined) data.role = patch.role;
+      if (patch.barberId !== undefined) data.barberId = patch.barberId || null;
       if (patch.active !== undefined) data.active = Boolean(patch.active);
       if (patch.passwordHash !== undefined) data.passwordHash = patch.passwordHash;
       return await this.prisma.user.update({
         where: { id },
         data,
-        select: { id: true, email: true, name: true, role: true, active: true, createdAt: true },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          barberId: true,
+          active: true,
+          createdAt: true,
+        },
       });
     } catch {
       return null;
