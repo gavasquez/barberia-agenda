@@ -250,6 +250,7 @@ export class PrismaBackendRepository {
           const finalStatus = input.status || (depositEnabled ? 'pre_confirmed' : 'confirmed');
 
           const cleanPhone = input.clientPhone.replace(/\D/g, '') || input.clientPhone.trim();
+          const cleanDocType = (input.clientDocumentType || 'CC').trim().toUpperCase();
           const cleanDoc = (input.clientDocument || '').trim().replace(/\s+/g, '');
           const cleanEmail = (input.clientEmail || '').trim();
 
@@ -267,13 +268,14 @@ export class PrismaBackendRepository {
               data: {
                 name: input.clientName.trim(),
                 phone: cleanPhone,
-                ...(cleanDoc ? { documentNumber: cleanDoc } : {}),
+                ...(cleanDoc ? { documentType: cleanDocType, documentNumber: cleanDoc } : {}),
                 ...(cleanEmail ? { email: cleanEmail } : {}),
               },
             });
           } else {
             client = await tx.client.create({
               data: {
+                documentType: cleanDocType,
                 documentNumber: cleanDoc || null,
                 phone: cleanPhone,
                 name: input.clientName.trim(),
@@ -305,6 +307,7 @@ export class PrismaBackendRepository {
               depositPaid: Boolean(input.depositPaid),
               paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
               paymentReference: (input.paymentReference || '').trim(),
+              clientDocumentType: cleanDocType,
               clientDocument: cleanDoc,
               clientName: input.clientName.trim(),
               clientPhone: input.clientPhone.trim(),
@@ -460,6 +463,7 @@ export class PrismaBackendRepository {
     }
     return {
       id: client.id,
+      documentType: client.documentType || 'CC',
       documentNumber: client.documentNumber || '',
       name: client.name,
       phone: client.phone,
@@ -476,7 +480,7 @@ export class PrismaBackendRepository {
     };
   }
 
-  async lookupClientByDocument(documentNumber) {
+  async lookupClientByDocument(documentNumber, documentType) {
     const clean = String(documentNumber || '').trim().replace(/\s+/g, '');
     if (!clean) return { found: false };
     const client = await this.prisma.client.findUnique({
@@ -484,9 +488,13 @@ export class PrismaBackendRepository {
       include: { appointments: true },
     });
     if (!client) return { found: false };
+    if (documentType && client.documentType && client.documentType !== documentType.toUpperCase()) {
+      return { found: false };
+    }
     const active = client.appointments.filter((a) => a.status !== 'cancelled');
     return {
       found: true,
+      documentType: client.documentType || 'CC',
       documentNumber: client.documentNumber || clean,
       name: client.name,
       phone: client.phone,
@@ -513,6 +521,7 @@ export class PrismaBackendRepository {
     try {
       const created = await this.prisma.client.create({
         data: {
+          documentType: String(input.documentType || 'CC').trim().toUpperCase(),
           documentNumber: cleanDoc,
           name: String(input.name || '').trim(),
           phone: cleanPhone,
@@ -537,6 +546,9 @@ export class PrismaBackendRepository {
   async updateClient(id, patch) {
     try {
       const data = {};
+      if (patch.documentType !== undefined) {
+        data.documentType = String(patch.documentType).trim().toUpperCase() || 'CC';
+      }
       if (patch.documentNumber !== undefined) {
         data.documentNumber = String(patch.documentNumber).trim().replace(/\s+/g, '') || null;
       }

@@ -32,8 +32,8 @@ export class BookingService {
     return this.repo.getAppointments(filters);
   }
 
-  lookupClientByDocument(documentNumber: string): Promise<ClientLookupResult> {
-    return this.repo.lookupClientByDocument(documentNumber);
+  lookupClientByDocument(documentNumber: string, documentType?: string): Promise<ClientLookupResult> {
+    return this.repo.lookupClientByDocument(documentNumber, documentType);
   }
 
   async createBooking(

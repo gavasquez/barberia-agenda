@@ -92,6 +92,7 @@ export interface Appointment {
   depositPaid: boolean;
   paymentAccountLabel: string;
   paymentReference: string;
+  clientDocumentType?: string;
   clientDocument?: string;
   clientName: string;
   clientPhone: string;
@@ -139,6 +140,7 @@ export interface CreateAppointmentInput {
   time: string;
   serviceId: string;
   barberId: string;
+  clientDocumentType?: string;
   clientDocument?: string;
   clientName: string;
   clientPhone: string;
@@ -152,6 +154,7 @@ export interface CreateAppointmentInput {
 
 export interface ClientProfile {
   id: string;
+  documentType: string;
   documentNumber: string;
   name: string;
   phone: string;
@@ -169,6 +172,7 @@ export interface ClientProfile {
 
 export interface ClientLookupResult {
   found: boolean;
+  documentType?: string;
   documentNumber?: string;
   name?: string;
   phone?: string;

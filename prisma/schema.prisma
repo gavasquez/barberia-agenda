@@ -105,6 +105,7 @@ model Service {
 
 model Client {
   id             String        @id @default(cuid())
+  documentType   String        @default("CC")
   documentNumber String?       @unique
   phone          String        @unique
   name           String
@@ -142,6 +143,7 @@ model Appointment {
   depositPaid         Boolean           @default(false)
   paymentAccountLabel String            @default("")
   paymentReference    String            @default("")
+  clientDocumentType  String            @default("CC")
   clientDocument      String            @default("")
   clientName          String
   clientPhone         String

@@ -10,7 +10,7 @@
     "build": "vite build",
     "start": "node server/index.js",
     "db:generate": "prisma generate",
-    "db:push": "prisma db push",
+    "db:push": "prisma db push --accept-data-loss",
     "db:migrate": "prisma migrate dev",
     "db:seed": "node prisma/seed.js"
   },

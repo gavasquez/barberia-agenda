@@ -258,6 +258,7 @@ export class LocalStorageRepository implements IBarberRepository {
       depositPaid: Boolean(input.depositPaid),
       paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
       paymentReference: (input.paymentReference || '').trim(),
+      clientDocumentType: (input.clientDocumentType || 'CC').trim().toUpperCase(),
       clientDocument: (input.clientDocument || '').trim().replace(/\s+/g, ''),
       clientName: input.clientName.trim(),
       clientPhone: input.clientPhone.trim(),
@@ -303,16 +304,24 @@ export class LocalStorageRepository implements IBarberRepository {
     return idx === -1;
   }
 
-  async lookupClientByDocument(documentNumber: string): Promise<ClientLookupResult> {
+  async lookupClientByDocument(
+    documentNumber: string,
+    documentType?: string
+  ): Promise<ClientLookupResult> {
     const clean = documentNumber.trim().replace(/\s+/g, '');
     if (!clean) return { found: false };
     const data = this.read();
-    const matches = data.appointments.filter((a) => (a.clientDocument || '') === clean);
+    const matches = data.appointments.filter(
+      (a) =>
+        (a.clientDocument || '') === clean &&
+        (!documentType || !a.clientDocumentType || a.clientDocumentType === documentType.toUpperCase())
+    );
     if (matches.length === 0) return { found: false };
     const latest = matches[matches.length - 1];
     const active = matches.filter((a) => a.status !== 'cancelled');
     return {
       found: true,
+      documentType: latest.clientDocumentType || 'CC',
       documentNumber: clean,
       name: latest.clientName,
       phone: latest.clientPhone,

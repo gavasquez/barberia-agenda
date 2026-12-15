@@ -252,6 +252,7 @@ export class JsonBackendRepository {
       depositPaid: Boolean(input.depositPaid),
       paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
       paymentReference: (input.paymentReference || '').trim(),
+      clientDocumentType: (input.clientDocumentType || 'CC').trim().toUpperCase(),
       clientDocument: (input.clientDocument || '').trim().replace(/\s+/g, ''),
       clientName: input.clientName.trim(),
       clientPhone: input.clientPhone.trim(),
@@ -270,11 +271,15 @@ export class JsonBackendRepository {
     if (existingClient) {
       existingClient.name = appointment.clientName;
       existingClient.phone = cleanPhone;
-      if (cleanDoc) existingClient.documentNumber = cleanDoc;
+      if (cleanDoc) {
+        existingClient.documentType = appointment.clientDocumentType;
+        existingClient.documentNumber = cleanDoc;
+      }
       if (input.clientEmail) existingClient.email = String(input.clientEmail).trim();
     } else {
       data.clients.push({
         id: `cli-${Date.now()}`,
+        documentType: appointment.clientDocumentType,
         documentNumber: cleanDoc,
         name: appointment.clientName,
         phone: cleanPhone,
@@ -420,15 +425,20 @@ export class JsonBackendRepository {
     };
   }
 
-  async lookupClientByDocument(documentNumber) {
+  async lookupClientByDocument(documentNumber, documentType) {
     const clean = String(documentNumber || '').trim().replace(/\s+/g, '');
     if (!clean) return { found: false };
     const data = loadData();
-    const client = (data.clients || []).find((c) => c.documentNumber === clean);
+    const client = (data.clients || []).find(
+      (c) =>
+        c.documentNumber === clean &&
+        (!documentType || !c.documentType || c.documentType === documentType.toUpperCase())
+    );
     if (!client) return { found: false };
     const stats = this._computeJsonClientStats(client, data.appointments || []);
     return {
       found: true,
+      documentType: stats.documentType || 'CC',
       documentNumber: stats.documentNumber,
       name: stats.name,
       phone: stats.phone,
@@ -480,6 +490,7 @@ export class JsonBackendRepository {
     }
     const created = {
       id: `cli-${Date.now()}`,
+      documentType: String(input.documentType || 'CC').trim().toUpperCase(),
       documentNumber: cleanDoc,
       name: String(input.name || '').trim(),
       phone: cleanPhone,
@@ -499,7 +510,7 @@ export class JsonBackendRepository {
     if (!data.clients) data.clients = [];
     const idx = data.clients.findIndex((c) => c.id === id);
     if (idx === -1) return null;
-    const fields = ['documentNumber', 'name', 'phone', 'email', 'birthDate', 'address', 'preferredStyle', 'notes'];
+    const fields = ['documentType', 'documentNumber', 'name', 'phone', 'email', 'birthDate', 'address', 'preferredStyle', 'notes'];
     for (const f of fields) {
       if (patch[f] !== undefined) data.clients[idx][f] = String(patch[f]).trim();
     }

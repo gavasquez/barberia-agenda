@@ -410,7 +410,8 @@ app.get(
   '/api/clients/lookup',
   wrap(async (req, res) => {
     const doc = req.query.document || '';
-    const result = await repo.lookupClientByDocument(doc);
+    const docType = req.query.type || '';
+    const result = await repo.lookupClientByDocument(doc, docType);
     res.json(result);
   })
 );

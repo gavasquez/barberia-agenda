@@ -10,11 +10,11 @@ import {
   Copy,
   CreditCard,
   IdCard,
+  Loader2,
   Mail,
   MessageCircle,
   Phone,
   Scissors,
-  Search,
   ShieldCheck,
   Sparkles,
   User,
@@ -72,6 +72,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
 
+  const [clientDocumentType, setClientDocumentType] = useState('CC');
   const [clientDocument, setClientDocument] = useState('');
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
@@ -177,23 +178,40 @@ export function BookingPage({ config, onBookingCreated }: Props) {
     scrollToBooking();
   };
 
-  const handleDocumentLookup = async () => {
+  // Automatic debounced lookup while typing document number (no search button needed)
+  useEffect(() => {
     const clean = clientDocument.trim().replace(/\s+/g, '');
-    if (clean.length < 4) return;
-    setLookingUpDoc(true);
-    try {
-      const res = await bookingService.lookupClientByDocument(clean);
-      setLookupInfo(res);
-      if (res.found) {
-        if (res.name) setClientName(res.name);
-        if (res.phone) setClientPhone(res.phone);
-        if (res.email) setClientEmail(res.email);
-        if (res.preferredStyle && !notes.trim()) setNotes(res.preferredStyle);
-      }
-    } finally {
+    if (clean.length < 4) {
+      setLookupInfo(null);
       setLookingUpDoc(false);
+      return;
     }
-  };
+
+    let cancelled = false;
+    setLookingUpDoc(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await bookingService.lookupClientByDocument(clean, clientDocumentType);
+        if (cancelled) return;
+        setLookupInfo(res);
+        if (res.found) {
+          if (res.name) setClientName(res.name);
+          if (res.phone) setClientPhone(res.phone);
+          if (res.email) setClientEmail(res.email);
+          if (res.preferredStyle) {
+            setNotes((prev) => (prev.trim() ? prev : res.preferredStyle || ''));
+          }
+        }
+      } finally {
+        if (!cancelled) setLookingUpDoc(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [clientDocument, clientDocumentType, bookingService]);
 
   const handleProceedDetails = (e: React.FormEvent) => {
     e.preventDefault();
@@ -225,6 +243,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
           time: selectedTime,
           serviceId: selectedService.id,
           barberId: selectedBarberId,
+          clientDocumentType,
           clientDocument: clientDocument.trim().replace(/\s+/g, ''),
           clientName: clientName.trim(),
           clientPhone: clientPhone.trim(),
@@ -257,6 +276,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
     setSelectedService(null);
     setSelectedBarberId('any');
     setSelectedTime(null);
+    setClientDocumentType('CC');
     setClientDocument('');
     setClientName('');
     setClientPhone('');
@@ -767,41 +787,47 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                     </div>
                   )}
 
-                  {/* DOCUMENT FIRST WITH AUTO-LOOKUP */}
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      Número de documento (Cédula / ID) *
-                    </label>
-                    <div className="flex gap-2">
-                      <div className="relative flex-1">
+                  {/* DOCUMENT TYPE + NUMBER WITH LIVE AUTO-LOOKUP */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        Tipo de documento *
+                      </label>
+                      <select
+                        value={clientDocumentType}
+                        onChange={(e) => setClientDocumentType(e.target.value)}
+                        className="w-full px-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      >
+                        <option value="CC">C.C. (Cédula)</option>
+                        <option value="TI">T.I. (Tarjeta Id.)</option>
+                        <option value="CE">C.E. (Extranjería)</option>
+                        <option value="PAS">Pasaporte</option>
+                        <option value="NIT">NIT</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        Número de documento *
+                      </label>
+                      <div className="relative">
                         <IdCard className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
                         <input
                           type="text"
                           required
                           autoFocus
                           value={clientDocument}
-                          onChange={(e) => {
-                            setClientDocument(e.target.value);
-                            setLookupInfo(null);
-                          }}
-                          onBlur={handleDocumentLookup}
+                          onChange={(e) => setClientDocument(e.target.value)}
                           placeholder="Ej: 1075123456"
-                          className="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          className="w-full pl-9 pr-9 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
                         />
+                        {lookingUpDoc && (
+                          <Loader2 className="w-4 h-4 text-amber-500 animate-spin absolute right-3 top-3" />
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        disabled={lookingUpDoc || clientDocument.trim().length < 4}
-                        onClick={handleDocumentLookup}
-                        className="px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-                      >
-                        <Search className="w-3.5 h-3.5" />
-                        {lookingUpDoc ? 'Buscando...' : 'Buscar'}
-                      </button>
+                      <p className="text-[11px] text-zinc-500 mt-1">
+                        Al digitar tu documento cargamos tus datos automáticamente si ya has agendado.
+                      </p>
                     </div>
-                    <p className="text-[11px] text-zinc-500 mt-1">
-                      Si ya has agendado antes, completamos tus datos automáticamente.
-                    </p>
                   </div>
 
                   {lookupInfo?.found && (

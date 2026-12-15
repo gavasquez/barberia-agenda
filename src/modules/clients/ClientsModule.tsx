@@ -24,6 +24,7 @@ interface Props {
 }
 
 const EMPTY_FORM = {
+  documentType: 'CC',
   documentNumber: '',
   name: '',
   phone: '',
@@ -69,6 +70,7 @@ export function ClientsModule({ business, onNotify }: Props) {
       setClients(
         summary.map((s) => ({
           id: s.phone,
+          documentType: 'CC',
           documentNumber: '',
           name: s.name,
           phone: s.phone,
@@ -103,6 +105,7 @@ export function ClientsModule({ business, onNotify }: Props) {
   const openEditModal = (c: ClientProfile) => {
     setEditingId(c.id);
     setForm({
+      documentType: c.documentType || 'CC',
       documentNumber: c.documentNumber || '',
       name: c.name || '',
       phone: c.phone || '',
@@ -233,7 +236,7 @@ export function ClientsModule({ business, onNotify }: Props) {
                     {client.documentNumber && (
                       <div className="text-[11px] text-amber-600 dark:text-amber-400 font-mono inline-flex items-center gap-1 mt-0.5">
                         <IdCard className="w-3 h-3" />
-                        Doc: {client.documentNumber}
+                        {client.documentType || 'CC'} {client.documentNumber}
                       </div>
                     )}
                   </div>
@@ -368,7 +371,23 @@ export function ClientsModule({ business, onNotify }: Props) {
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Número de documento (Cédula / ID)
+                  Tipo de documento
+                </label>
+                <select
+                  value={form.documentType}
+                  onChange={(e) => setForm({ ...form, documentType: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                >
+                  <option value="CC">C.C. (Cédula de ciudadanía)</option>
+                  <option value="TI">T.I. (Tarjeta de identidad)</option>
+                  <option value="CE">C.E. (Cédula de extranjería)</option>
+                  <option value="PAS">Pasaporte</option>
+                  <option value="NIT">NIT</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Número de documento
                 </label>
                 <input
                   type="text"

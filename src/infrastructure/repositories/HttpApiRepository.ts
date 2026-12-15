@@ -259,11 +259,12 @@ export class HttpApiRepository implements IBarberRepository {
     );
   }
 
-  lookupClientByDocument(documentNumber: string): Promise<ClientLookupResult> {
+  lookupClientByDocument(documentNumber: string, documentType?: string): Promise<ClientLookupResult> {
     const params = new URLSearchParams({ document: documentNumber });
+    if (documentType) params.set('type', documentType);
     return this.withFallback(
       () => this.request<ClientLookupResult>(`/api/clients/lookup?${params.toString()}`),
-      () => this.fallback.lookupClientByDocument(documentNumber)
+      () => this.fallback.lookupClientByDocument(documentNumber, documentType)
     );
   }
 }

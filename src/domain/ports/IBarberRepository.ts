@@ -48,5 +48,5 @@ export interface IBarberRepository {
   toggleSlotBlock(date: string, time: string, barberId: string): Promise<string[]>;
   toggleClosedDay(date: string): Promise<boolean>;
 
-  lookupClientByDocument(documentNumber: string): Promise<ClientLookupResult>;
+  lookupClientByDocument(documentNumber: string, documentType?: string): Promise<ClientLookupResult>;
 }
