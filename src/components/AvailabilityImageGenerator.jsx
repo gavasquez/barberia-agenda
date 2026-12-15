@@ -16,20 +16,34 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export default function AvailabilityImageGenerator({ business, selectedDate, onDateChange, days }) {
-  const [format, setFormat] = useState('story'); // 'story' (1080x1920) | 'square' (1080x1080)
+export default function AvailabilityImageGenerator({
+  business,
+  barbers = [],
+  selectedDate,
+  onDateChange,
+  days,
+}) {
+  const [format, setFormat] = useState('story');
+  const [barberId, setBarberId] = useState('any');
   const [availability, setAvailability] = useState(null);
   const [copied, setCopied] = useState(false);
   const canvasRef = useRef(null);
 
+  const activeBarbers = barbers.filter((b) => b.active !== false);
+  const selectedBarber = activeBarbers.find((b) => b.id === barberId);
+
   const loadAvailability = useCallback(async () => {
     try {
-      const res = await api(`/api/availability?date=${encodeURIComponent(selectedDate)}`);
+      const res = await api(
+        `/api/availability?date=${encodeURIComponent(selectedDate)}&barberId=${encodeURIComponent(
+          barberId
+        )}`
+      );
       setAvailability(res);
     } catch {
       setAvailability(null);
     }
-  }, [selectedDate]);
+  }, [selectedDate, barberId]);
 
   useEffect(() => {
     loadAvailability();
@@ -45,7 +59,6 @@ export default function AvailabilityImageGenerator({ business, selectedDate, onD
     canvas.height = H;
     const ctx = canvas.getContext('2d');
 
-    // Background gradient (rich charcoal barbershop aesthetic)
     const grad = ctx.createLinearGradient(0, 0, W, H);
     grad.addColorStop(0, '#141210');
     grad.addColorStop(0.5, '#1c1917');
@@ -53,45 +66,43 @@ export default function AvailabilityImageGenerator({ business, selectedDate, onD
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle gold glow accent
     const glow = ctx.createRadialGradient(W * 0.85, H * 0.1, 20, W * 0.85, H * 0.1, 460);
     glow.addColorStop(0, 'rgba(245, 158, 11, 0.22)');
     glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Decorative gold border
     ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
     ctx.lineWidth = 4;
     drawRoundedRect(ctx, 42, 42, W - 84, H - 84, 36);
     ctx.stroke();
 
-    // Header badge
-    const topY = isStory ? 130 : 95;
+    const topY = isStory ? 120 : 85;
     ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
-    drawRoundedRect(ctx, W / 2 - 220, topY, 440, 56, 28);
+    drawRoundedRect(ctx, W / 2 - 240, topY, 480, 56, 28);
     ctx.fill();
     ctx.fillStyle = '#fbbf24';
     ctx.font = '700 24px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('HORARIOS DISPONIBLES', W / 2, topY + 37);
+    ctx.fillText(
+      selectedBarber ? `AGENDA · ${selectedBarber.name.toUpperCase()}` : 'HORARIOS DISPONIBLES',
+      W / 2,
+      topY + 37
+    );
 
-    // Shop name
     ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${isStory ? 68 : 54}px Inter, system-ui, sans-serif`;
-    ctx.fillText(business.name.toUpperCase(), W / 2, topY + (isStory ? 140 : 118));
+    ctx.font = `800 ${isStory ? 66 : 52}px Inter, system-ui, sans-serif`;
+    ctx.fillText(business.name.toUpperCase(), W / 2, topY + (isStory ? 136 : 114));
 
-    // Date subtitle
     const dateLabel = formatFullDate(selectedDate).toUpperCase();
     ctx.fillStyle = '#d6d3d1';
-    ctx.font = `600 ${isStory ? 34 : 28}px Inter, system-ui, sans-serif`;
-    ctx.fillText(dateLabel, W / 2, topY + (isStory ? 200 : 165));
+    ctx.font = `600 ${isStory ? 34 : 26}px Inter, system-ui, sans-serif`;
+    ctx.fillText(dateLabel, W / 2, topY + (isStory ? 196 : 160));
 
-    // Summary pill
     const visibleSlots = availability.slots.filter((s) => s.status !== 'lunch');
     const freeCount = visibleSlots.filter((s) => s.status === 'available').length;
     ctx.fillStyle = freeCount > 0 ? '#34d399' : '#fb7185';
-    ctx.font = `700 ${isStory ? 28 : 24}px Inter, system-ui, sans-serif`;
+    ctx.font = `700 ${isStory ? 28 : 23}px Inter, system-ui, sans-serif`;
     ctx.fillText(
       availability.isClosedDay
         ? 'CERRADO ESTE DÍA'
@@ -99,11 +110,10 @@ export default function AvailabilityImageGenerator({ business, selectedDate, onD
         ? `${freeCount} CUPOS LIBRES`
         : 'AGENDA LLENA',
       W / 2,
-      topY + (isStory ? 255 : 210)
+      topY + (isStory ? 250 : 204)
     );
 
-    // Slots Grid
-    const gridTop = topY + (isStory ? 310 : 245);
+    const gridTop = topY + (isStory ? 305 : 238);
     const cols = isStory ? 3 : 4;
     const padX = 84;
     const gapX = 20;
@@ -119,15 +129,11 @@ export default function AvailabilityImageGenerator({ business, selectedDate, onD
         const y = gridTop + row * (cellH + gapY);
         const isFree = slot.status === 'available';
 
-        ctx.fillStyle = isFree
-          ? 'rgba(16, 185, 129, 0.16)'
-          : 'rgba(255, 255, 255, 0.04)';
+        ctx.fillStyle = isFree ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255, 255, 255, 0.04)';
         drawRoundedRect(ctx, x, y, cellW, cellH, 18);
         ctx.fill();
 
-        ctx.strokeStyle = isFree
-          ? 'rgba(52, 211, 153, 0.65)'
-          : 'rgba(255, 255, 255, 0.1)';
+        ctx.strokeStyle = isFree ? 'rgba(52, 211, 153, 0.65)' : 'rgba(255, 255, 255, 0.1)';
         ctx.lineWidth = isFree ? 2.5 : 1.5;
         drawRoundedRect(ctx, x, y, cellW, cellH, 18);
         ctx.stroke();
@@ -139,25 +145,22 @@ export default function AvailabilityImageGenerator({ business, selectedDate, onD
 
         ctx.fillStyle = isFree ? '#34d399' : '#78716c';
         ctx.font = `700 ${isStory ? 19 : 16}px Inter, system-ui, sans-serif`;
-        ctx.fillText(
-          isFree ? 'DISPONIBLE' : 'OCUPADO',
-          x + cellW / 2,
-          y + (isStory ? 75 : 59)
-        );
+        ctx.fillText(isFree ? 'DISPONIBLE' : 'OCUPADO', x + cellW / 2, y + (isStory ? 75 : 59));
       });
     }
 
-    // Footer CTA
     const footerY = H - (isStory ? 250 : 175);
     ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
     drawRoundedRect(ctx, 84, footerY, W - 168, isStory ? 155 : 105, 24);
     ctx.fill();
 
     ctx.fillStyle = '#fbbf24';
-    ctx.font = `800 ${isStory ? 32 : 26}px Inter, system-ui, sans-serif`;
+    ctx.font = `800 ${isStory ? 30 : 25}px Inter, system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillText(
-      'RESERVA EN LÍNEA SIN ESPERAR RESPUESTA',
+      business.depositEnabled && business.depositPercentage > 0
+        ? `RESERVA EN LÍNEA CON ${business.depositPercentage}% DE ABONO`
+        : 'RESERVA EN LÍNEA SIN ESPERAR RESPUESTA',
       W / 2,
       footerY + (isStory ? 58 : 44)
     );
@@ -169,7 +172,7 @@ export default function AvailabilityImageGenerator({ business, selectedDate, onD
       W / 2,
       footerY + (isStory ? 108 : 80)
     );
-  }, [availability, business, format, selectedDate]);
+  }, [availability, business, format, selectedDate, selectedBarber]);
 
   const handleDownload = () => {
     if (!canvasRef.current) return;
@@ -183,7 +186,7 @@ export default function AvailabilityImageGenerator({ business, selectedDate, onD
     if (!availability) return;
     const freeSlots = availability.slots.filter((s) => s.status === 'available');
     const lines = [
-      `*${business.name}* — Horarios disponibles`,
+      `*${business.name}* — Horarios disponibles${selectedBarber ? ` (${selectedBarber.name})` : ''}`,
       `Fecha: ${formatFullDate(selectedDate)}`,
       '',
       ...(freeSlots.length > 0
@@ -205,22 +208,34 @@ export default function AvailabilityImageGenerator({ business, selectedDate, onD
           Generador automático para Estados de WhatsApp e Instagram
         </div>
         <p className="text-amber-800/90">
-          En lugar de editar imágenes a mano cada vez que alguien reserva, esta tarjeta se
-          actualiza sola con los cupos libres reales y se descarga lista para publicar.
+          Genera la imagen con los cupos reales de toda la barbería o de un barbero específico, lista
+          para descargar y subir a estados.
         </p>
       </div>
 
-      {/* Controls */}
       <div className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <select
             value={selectedDate}
             onChange={(e) => onDateChange(e.target.value)}
-            className="px-3 py-2 text-sm border border-stone-300 rounded-xl bg-white font-medium"
+            className="px-3 py-2 text-xs font-semibold border border-stone-300 rounded-xl bg-white"
           >
             {days.map((d) => (
               <option key={d.date} value={d.date}>
-                {formatFullDate(d.date)} ({d.availableCount} cupos)
+                {formatFullDate(d.date)}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={barberId}
+            onChange={(e) => setBarberId(e.target.value)}
+            className="px-3 py-2 text-xs font-semibold border border-stone-300 rounded-xl bg-white"
+          >
+            <option value="any">Todos los barberos</option>
+            {activeBarbers.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
               </option>
             ))}
           </select>
@@ -275,7 +290,6 @@ export default function AvailabilityImageGenerator({ business, selectedDate, onD
         </div>
       </div>
 
-      {/* Live Canvas Preview */}
       <div className="bg-stone-200/70 rounded-2xl p-4 flex justify-center">
         <canvas
           ref={canvasRef}
