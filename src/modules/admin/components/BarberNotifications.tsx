@@ -228,7 +228,7 @@ export function BarberNotificationBell({
         className={`relative px-3 py-2.5 min-h-[40px] rounded-xl cursor-pointer transition inline-flex items-center gap-1.5 text-xs font-bold border ${
           unreadCount > 0
             ? 'bg-amber-500 border-amber-400 text-zinc-950'
-            : 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700 text-amber-300'
+            : 'bg-amber-500/10 hover:bg-amber-500/20 dark:bg-zinc-800 dark:hover:bg-zinc-700 border-amber-500/30 dark:border-zinc-700 text-amber-700 dark:text-amber-300'
         }`}
       >
         {unreadCount > 0 ? <BellRing className="w-4 h-4 animate-pulse" /> : <Bell className="w-4 h-4" />}
@@ -241,10 +241,10 @@ export function BarberNotificationBell({
       </button>
 
       {open && (
-        <div className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-20 sm:top-auto sm:mt-2 sm:w-80 z-50 rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl p-3 space-y-2.5 text-left">
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-800">
-            <div className="text-xs font-bold text-white flex items-center gap-1.5">
-              <Bell className="w-3.5 h-3.5 text-amber-400" />
+        <div className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-20 sm:top-auto sm:mt-2 sm:w-80 z-50 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-2xl p-3 space-y-2.5 text-left">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-200 dark:border-zinc-800">
+            <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center gap-1.5">
+              <Bell className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
               Alertas (15 min antes)
             </div>
             <div className="flex items-center gap-1">
@@ -252,14 +252,14 @@ export function BarberNotificationBell({
                 type="button"
                 onClick={onToggleSound}
                 title={soundEnabled ? 'Silenciar sonido' : 'Activar sonido'}
-                className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer"
+                className="p-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 cursor-pointer"
               >
                 {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
               </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-white cursor-pointer"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -270,14 +270,14 @@ export function BarberNotificationBell({
             <button
               type="button"
               onClick={onRequestBrowserPermission}
-              className="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[11px] font-bold text-center cursor-pointer"
+              className="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold text-center cursor-pointer"
             >
               Activar notificaciones del navegador
             </button>
           )}
 
           {items.length === 0 ? (
-            <div className="text-center py-5 text-xs text-zinc-400">
+            <div className="text-center py-5 text-xs text-zinc-500 dark:text-zinc-400">
               Sin alertas por ahora. Te avisaremos automáticamente 15 min antes de cada servicio.
             </div>
           ) : (
@@ -285,24 +285,26 @@ export function BarberNotificationBell({
               {items.map((it) => (
                 <div
                   key={it.id}
-                  className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 text-xs space-y-0.5"
+                  className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-xs space-y-0.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`text-[10px] font-bold uppercase tracking-wider ${
-                        it.type === 'upcoming_service' ? 'text-amber-400' : 'text-emerald-400'
+                        it.type === 'upcoming_service'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
                       }`}
                     >
                       {it.type === 'upcoming_service'
                         ? `En ${it.minutesUntil ?? 15} min`
                         : 'Nueva cita'}
                     </span>
-                    <span className="text-[10px] font-mono text-zinc-400">
+                    <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
                       {formatTime12h(it.time)}
                     </span>
                   </div>
-                  <div className="font-bold text-white">{it.clientName}</div>
-                  <div className="text-[11px] text-zinc-400">{it.serviceName}</div>
+                  <div className="font-bold text-zinc-900 dark:text-white">{it.clientName}</div>
+                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{it.serviceName}</div>
                 </div>
               ))}
             </div>
@@ -312,7 +314,7 @@ export function BarberNotificationBell({
             <button
               type="button"
               onClick={onMarkAllRead}
-              className="w-full py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+              className="w-full py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
             >
               <Check className="w-3 h-3" />
               Marcar todo como leído

@@ -1088,20 +1088,22 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                     </div>
                   )}
 
-                  <div className="bg-zinc-950 text-white border border-zinc-800 rounded-2xl p-4 grid sm:grid-cols-3 gap-3 text-center sm:text-left">
+                  <div className="bg-zinc-100 dark:bg-zinc-950 text-zinc-900 dark:text-white border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 grid sm:grid-cols-3 gap-3 text-center sm:text-left">
                     <div>
-                      <div className="text-[11px] text-zinc-400">Valor servicio</div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        Valor servicio
+                      </div>
                       <div className="text-base font-bold mt-0.5">
                         {formatCOP(depositCalc.totalAmount)}
                       </div>
                     </div>
-                    <div className="sm:border-x sm:border-zinc-800 sm:px-4">
-                      <div className="text-[11px] text-amber-400 font-semibold">
+                    <div className="sm:border-x sm:border-zinc-200 dark:sm:border-zinc-800 sm:px-4">
+                      <div className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
                         {paymentMode === 'full'
                           ? 'Pago total ahora (100%)'
                           : `Abono ahora (${depositCalc.percentage}%)`}
                       </div>
-                      <div className="text-2xl font-black text-amber-400 mt-0.5">
+                      <div className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5">
                         {formatCOP(
                           paymentMode === 'full'
                             ? depositCalc.totalAmount
@@ -1110,8 +1112,10 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                       </div>
                     </div>
                     <div className="sm:pl-2">
-                      <div className="text-[11px] text-zinc-400">Saldo en barbería</div>
-                      <div className="text-base font-bold text-zinc-200 mt-0.5">
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        Saldo en barbería
+                      </div>
+                      <div className="text-base font-bold text-zinc-700 dark:text-zinc-200 mt-0.5">
                         {formatCOP(paymentMode === 'full' ? 0 : depositCalc.remainingAmount)}
                       </div>
                     </div>

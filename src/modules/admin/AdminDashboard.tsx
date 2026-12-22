@@ -425,23 +425,25 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
       )}
 
       {/* HEADER */}
-      <div className="bg-zinc-900 dark:bg-zinc-900 border border-zinc-800 text-white rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs dark:shadow-none">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
               Panel {roleDisplayName}
             </span>
             {realtimeConnected && (
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
                 En vivo
               </span>
             )}
           </div>
           <h1 className="text-lg sm:text-xl font-extrabold mt-0.5">{business.name}</h1>
           {user && (
-            <div className="text-[11px] text-zinc-400 mt-0.5">
-              Sesión: <strong className="text-zinc-200">{user.name}</strong> · {roleDisplayName}
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Sesión:{' '}
+              <strong className="text-zinc-800 dark:text-zinc-200">{user.name}</strong> ·{' '}
+              {roleDisplayName}
             </div>
           )}
         </div>
@@ -450,7 +452,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
             <select
               value={filterBarberId}
               onChange={(e) => setFilterBarberId(e.target.value)}
-              className="flex-1 sm:flex-none bg-zinc-950 border border-zinc-700 text-white text-xs font-semibold rounded-xl px-3 py-2.5 min-h-[40px]"
+              className="flex-1 sm:flex-none bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-semibold rounded-xl px-3 py-2.5 min-h-[40px]"
             >
               <option value="all">Todos los barberos</option>
               {barbers.map((b) => (
@@ -460,7 +462,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
               ))}
             </select>
           ) : (
-            <span className="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+            <span className="px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold">
               Agenda de: {selectedBarberName}
             </span>
           )}
@@ -468,7 +470,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="flex-1 sm:flex-none bg-zinc-950 border border-zinc-700 text-white text-xs font-semibold rounded-xl px-3 py-2.5 min-h-[40px]"
+            className="flex-1 sm:flex-none bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-white text-xs font-semibold rounded-xl px-3 py-2.5 min-h-[40px]"
           />
           <BarberNotificationBell
             items={barberAlerts.items}
@@ -482,7 +484,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
           <button
             type="button"
             onClick={loadDayData}
-            className="p-2.5 min-h-[40px] rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer"
+            className="p-2.5 min-h-[40px] rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-transparent cursor-pointer"
             title="Refrescar"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -490,7 +492,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
           <button
             type="button"
             onClick={onLogout}
-            className="px-3 py-2.5 min-h-[40px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-2.5 min-h-[40px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             title="Cerrar sesión"
           >
             <LogOut className="w-3.5 h-3.5" />
