@@ -5,7 +5,7 @@ import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { getBogotaDateStr } from './store.js';
+import { getBogotaDateStr, getBogotaNowMinutes, timeToMinutes } from './store.js';
 import { createBackendRepository } from './repositories/index.js';
 import {
   extractBearerToken,
@@ -70,8 +70,61 @@ function getExtraBlockedFromHolds(excludeSocketId = '') {
   return extra;
 }
 
+function emitBarberNotification(barberId, payload) {
+  if (!barberId) return;
+  io.to(`barber:${barberId}`).emit('barber:notification', {
+    ...payload,
+    barberId,
+    ts: Date.now(),
+  });
+}
+
+const BARBER_REMINDER_LEAD_MINUTES = 15;
+
+async function checkUpcomingBarberReminders() {
+  try {
+    const today = getBogotaDateStr(0);
+    const nowMin = getBogotaNowMinutes();
+    const pending = await repo.getPendingReminders(today);
+    for (const apt of pending) {
+      const aptMin = timeToMinutes(apt.time);
+      const diff = aptMin - nowMin;
+      if (diff > 0 && diff <= BARBER_REMINDER_LEAD_MINUTES) {
+        await repo.markBarberReminderSent(apt.id);
+        emitBarberNotification(apt.barberId, {
+          id: `rem-${apt.id}`,
+          type: 'upcoming_service',
+          appointmentId: apt.id,
+          clientName: apt.clientName,
+          serviceName: apt.serviceName,
+          date: apt.date,
+          time: apt.time,
+          code: apt.code,
+          minutesUntil: diff,
+        });
+      }
+    }
+  } catch {
+    // ignore transient scheduler errors
+  }
+}
+
+setInterval(checkUpcomingBarberReminders, 30 * 1000).unref();
+
 io.on('connection', (socket) => {
   socket.emit('realtime:ready', { socketId: socket.id, storageMode: repo.mode });
+
+  socket.on('barber:subscribe', ({ barberId } = {}) => {
+    if (barberId && typeof barberId === 'string') {
+      socket.join(`barber:${barberId}`);
+    }
+  });
+
+  socket.on('barber:unsubscribe', ({ barberId } = {}) => {
+    if (barberId && typeof barberId === 'string') {
+      socket.leave(`barber:${barberId}`);
+    }
+  });
 
   socket.on('slot:hold', ({ date, barberId = 'any', time } = {}) => {
     if (!date || !time) return;
@@ -397,6 +450,44 @@ app.delete(
   })
 );
 
+// Service Categories CRUD
+app.post(
+  '/api/service-categories',
+  requireAuth,
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    if (!req.body?.name?.trim()) {
+      return res.status(400).json({ error: 'El nombre de la categoría es obligatorio.' });
+    }
+    const category = await repo.createServiceCategory(req.body);
+    emitConfig('category_created');
+    res.status(201).json(category);
+  })
+);
+
+app.put(
+  '/api/service-categories/:id',
+  requireAuth,
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    const updated = await repo.updateServiceCategory(req.params.id, req.body);
+    if (!updated) return res.status(404).json({ error: 'Categoría no encontrada.' });
+    emitConfig('category_updated');
+    res.json(updated);
+  })
+);
+
+app.delete(
+  '/api/service-categories/:id',
+  requireAuth,
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    await repo.deleteServiceCategory(req.params.id);
+    emitConfig('category_deleted');
+    res.json({ ok: true });
+  })
+);
+
 // Availability
 app.get(
   '/api/availability',
@@ -502,6 +593,21 @@ app.post(
     if (!date || !time || !serviceId || !clientName?.trim() || !clientPhone?.trim()) {
       return res.status(400).json({ error: 'Faltan datos obligatorios para agendar.' });
     }
+    const isStaffCall = Boolean(extractBearerToken(req));
+    if (!isStaffCall) {
+      const snap = await repo.getConfigSnapshot();
+      const biz = snap.business || {};
+      if (
+        biz.depositEnabled &&
+        Number(biz.depositPercentage) > 0 &&
+        biz.depositReceiptRequired &&
+        !String(req.body?.paymentReceiptUrl || '').trim()
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'Debes adjuntar la imagen del comprobante de pago para pre-confirmar.' });
+      }
+    }
     const appointment = await repo.createAppointment(req.body);
 
     for (const [key, hold] of slotHolds.entries()) {
@@ -510,6 +616,16 @@ app.post(
       }
     }
     emitAvailability(date, appointment.barberId, 'appointment_created');
+    emitBarberNotification(appointment.barberId, {
+      id: `new-${appointment.id}`,
+      type: 'new_booking',
+      appointmentId: appointment.id,
+      clientName: appointment.clientName,
+      serviceName: appointment.serviceName,
+      date: appointment.date,
+      time: appointment.time,
+      code: appointment.code,
+    });
     res.status(201).json(appointment);
   })
 );

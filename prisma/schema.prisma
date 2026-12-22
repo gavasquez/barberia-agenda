@@ -50,6 +50,7 @@ model BusinessConfig {
   depositEnabled         Boolean  @default(true)
   depositPercentage      Int      @default(30)
   depositDeadlineMinutes Int      @default(30)
+  depositReceiptRequired Boolean  @default(false)
   adminPin               String   @default("1234")
   updatedAt              DateTime @updatedAt
 }
@@ -94,6 +95,13 @@ model PaymentAccount {
   notes         String   @default("")
   active        Boolean  @default(true)
   createdAt     DateTime @default(now())
+}
+
+model ServiceCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
 }
 
 model Service {
@@ -148,9 +156,11 @@ model Appointment {
   depositAmount       Int               @default(0)
   remainingAmount     Int               @default(0)
   depositPaid         Boolean           @default(false)
-  paymentAccountLabel String            @default("")
-  paymentReference    String            @default("")
-  clientDocumentType  String            @default("CC")
+  paymentAccountLabel  String            @default("")
+  paymentReference     String            @default("")
+  paymentReceiptUrl    String            @default("")
+  barberReminderSentAt DateTime?
+  clientDocumentType   String            @default("CC")
   clientDocument      String            @default("")
   clientName          String
   clientPhone         String

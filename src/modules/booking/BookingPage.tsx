@@ -10,6 +10,7 @@ import {
   Copy,
   CreditCard,
   IdCard,
+  Image as ImageIcon,
   Loader2,
   Mail,
   MessageCircle,
@@ -17,8 +18,10 @@ import {
   Scissors,
   ShieldCheck,
   Sparkles,
+  Upload,
   User,
   Wallet,
+  X,
 } from 'lucide-react';
 import { useAppServices } from '../../context/AppServicesContext';
 import type {
@@ -45,6 +48,33 @@ import { HeroBanner } from './components/HeroBanner';
 interface Props {
   config: AppConfigSnapshot;
   onBookingCreated: () => void;
+}
+
+function compressReceiptImage(file: File, maxDim = 1000, quality = 0.78): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(120, Math.round(img.width * scale));
+        const h = Math.max(120, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('No se pudo procesar la imagen'));
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error('El archivo no es una imagen válida'));
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+    reader.readAsDataURL(file);
+  });
 }
 
 export function BookingPage({ config, onBookingCreated }: Props) {
@@ -83,6 +113,8 @@ export function BookingPage({ config, onBookingCreated }: Props) {
 
   const [selectedAccountId, setSelectedAccountId] = useState(activeAccounts[0]?.id || '');
   const [paymentReference, setPaymentReference] = useState('');
+  const [paymentReceiptUrl, setPaymentReceiptUrl] = useState('');
+  const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
@@ -146,7 +178,17 @@ export function BookingPage({ config, onBookingCreated }: Props) {
     bookingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const categories = ['Todos', ...new Set(activeServices.map((s) => s.category || 'Cortes'))];
+  const inactiveCategoryNames = new Set(
+    (config.serviceCategories || []).filter((c) => c.active === false).map((c) => c.name)
+  );
+  const categories = [
+    'Todos',
+    ...new Set(
+      activeServices
+        .map((s) => s.category || 'Cortes')
+        .filter((cat) => !inactiveCategoryNames.has(cat))
+    ),
+  ];
   const filteredServices =
     categoryFilter === 'Todos'
       ? activeServices
@@ -231,8 +273,33 @@ export function BookingPage({ config, onBookingCreated }: Props) {
     }
   };
 
+  const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) {
+      setError('El comprobante debe pesar menos de 8 MB.');
+      e.target.value = '';
+      return;
+    }
+    setError('');
+    setUploadingReceipt(true);
+    try {
+      const dataUrl = await compressReceiptImage(file);
+      setPaymentReceiptUrl(dataUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cargar el comprobante.');
+    } finally {
+      setUploadingReceipt(false);
+      e.target.value = '';
+    }
+  };
+
   const handleFinalSubmit = async () => {
     if (!selectedService || !selectedTime) return;
+    if (depositEnabled && business.depositReceiptRequired && !paymentReceiptUrl) {
+      setError('Por favor adjunta la imagen del comprobante de pago para continuar.');
+      return;
+    }
     setError('');
     setSubmitting(true);
     const chosenAcc = activeAccounts.find((a) => a.id === selectedAccountId);
@@ -251,10 +318,12 @@ export function BookingPage({ config, onBookingCreated }: Props) {
           notes: notes.trim(),
           paymentAccountLabel: chosenAcc ? chosenAcc.bankName : '',
           paymentReference: paymentReference.trim(),
+          paymentReceiptUrl,
         },
         business
       );
       setConfirmedApt(created);
+      setPaymentReceiptUrl('');
       setStep(6);
       onBookingCreated();
     } catch (err) {
@@ -1044,21 +1113,98 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      Referencia o comprobante (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={paymentReference}
-                      onChange={(e) => setPaymentReference(e.target.value)}
-                      placeholder="Ej: NQ-984512 o últimos 4 dígitos"
-                      className="w-full px-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                    <p className="text-[11px] text-zinc-500 mt-1">
-                      Plazo sugerido para validar tu comprobante:{' '}
-                      {business.depositDeadlineMinutes || 30} minutos.
-                    </p>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                        Comprobante de pago (imagen){' '}
+                        {business.depositReceiptRequired ? (
+                          <span className="text-rose-500">* Obligatorio</span>
+                        ) : (
+                          <span className="text-zinc-400 font-normal">(opcional, recomendado)</span>
+                        )}
+                      </label>
+
+                      {paymentReceiptUrl ? (
+                        <div className="relative rounded-xl border border-amber-500/50 bg-zinc-50 dark:bg-zinc-950 p-2.5 flex items-center gap-3">
+                          <img
+                            src={paymentReceiptUrl}
+                            alt="Comprobante de pago"
+                            className="w-20 h-20 rounded-lg object-cover border border-zinc-200 dark:border-zinc-800 shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                              <Check className="w-3.5 h-3.5" />
+                              Comprobante cargado
+                            </div>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">
+                              Listo para que la barbería verifique tu abono más rápido.
+                            </p>
+                            <div className="flex items-center gap-2 mt-2">
+                              <label className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer">
+                                Cambiar imagen
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={handleReceiptUpload}
+                                  className="hidden"
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => setPaymentReceiptUrl('')}
+                                className="text-[11px] font-semibold text-rose-500 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                                Quitar
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <label className="flex flex-col items-center justify-center gap-1.5 w-full p-4 rounded-xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-amber-500 dark:hover:border-amber-500/70 bg-zinc-50 dark:bg-zinc-950/60 transition cursor-pointer text-center">
+                          {uploadingReceipt ? (
+                            <Loader2 className="w-5 h-5 text-amber-500 animate-spin" />
+                          ) : (
+                            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                              <Upload className="w-4 h-4" />
+                            </div>
+                          )}
+                          <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                            {uploadingReceipt
+                              ? 'Optimizando imagen...'
+                              : 'Subir captura o foto del comprobante'}
+                          </div>
+                          <div className="text-[11px] text-zinc-500 flex items-center gap-1">
+                            <ImageIcon className="w-3 h-3" />
+                            Nequi, Daviplata o transferencia (JPG/PNG)
+                          </div>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleReceiptUpload}
+                            disabled={uploadingReceipt}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        Número de referencia (opcional)
+                      </label>
+                      <input
+                        type="text"
+                        value={paymentReference}
+                        onChange={(e) => setPaymentReference(e.target.value)}
+                        placeholder="Ej: NQ-984512 o últimos 4 dígitos"
+                        className="w-full px-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                      <p className="text-[11px] text-zinc-500 mt-1">
+                        Plazo sugerido para validar tu comprobante:{' '}
+                        {business.depositDeadlineMinutes || 30} minutos.
+                      </p>
+                    </div>
                   </div>
                 </div>
 

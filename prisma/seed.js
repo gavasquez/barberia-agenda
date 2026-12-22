@@ -24,9 +24,32 @@ export async function ensureDefaultAdmin(client = prisma) {
   });
 }
 
+export async function ensureDefaultCategories(client = prisma) {
+  const count = await client.serviceCategory.count();
+  if (count > 0) return;
+  const existingServices = await client.service.findMany({ select: { category: true } });
+  const names = Array.from(
+    new Set([
+      ...existingServices.map((s) => (s.category || '').trim()).filter(Boolean),
+      'Cortes',
+      'Barba',
+      'Combos',
+      'Tratamientos',
+    ])
+  );
+  for (const name of names) {
+    await client.serviceCategory.upsert({
+      where: { name },
+      update: {},
+      create: { name, active: true },
+    });
+  }
+}
+
 export async function seedDatabase(client = prisma) {
-  // Always ensure at least one admin user exists (safe on already-seeded DBs)
+  // Always ensure at least one admin user & default categories exist (safe on already-seeded DBs)
   await ensureDefaultAdmin(client);
+  await ensureDefaultCategories(client);
 
   const existing = await client.businessConfig.findUnique({ where: { id: 'default' } });
   if (existing) return;

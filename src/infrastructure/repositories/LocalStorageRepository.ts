@@ -9,6 +9,7 @@ import type {
   DaySummary,
   PaymentAccount,
   PersistedStore,
+  ServiceCategory,
   ServiceItem,
 } from '../../domain/entities/types';
 import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
@@ -50,13 +51,36 @@ export class LocalStorageRepository implements IBarberRepository {
     }
   }
 
+  private ensureCategories(data: PersistedStore): ServiceCategory[] {
+    if (!data.serviceCategories || data.serviceCategories.length === 0) {
+      const names = Array.from(
+        new Set([
+          ...data.services.map((s) => (s.category || '').trim()).filter(Boolean),
+          'Cortes',
+          'Barba',
+          'Combos',
+          'Tratamientos',
+        ])
+      );
+      data.serviceCategories = names.map((name, i) => ({
+        id: `cat-${i + 1}`,
+        name,
+        active: true,
+      }));
+      this.write(data);
+    }
+    return data.serviceCategories;
+  }
+
   async getConfig(): Promise<AppConfigSnapshot> {
     const data = this.read();
+    const serviceCategories = this.ensureCategories(data);
     return {
       business: data.business,
       barbers: data.barbers,
       paymentAccounts: data.paymentAccounts,
       services: data.services,
+      serviceCategories,
       today: getBogotaDateStr(0),
     };
   }
@@ -165,6 +189,57 @@ export class LocalStorageRepository implements IBarberRepository {
     this.write(data);
   }
 
+  async createServiceCategory(input: { name: string }): Promise<ServiceCategory> {
+    const data = this.read();
+    const cats = this.ensureCategories(data);
+    const name = input.name.trim();
+    if (!name) throw new Error('El nombre de la categoría es obligatorio.');
+    if (cats.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      throw new Error('Ya existe una categoría con ese nombre.');
+    }
+    const cat: ServiceCategory = { id: `cat-${Date.now()}`, name, active: true };
+    cats.push(cat);
+    this.write(data);
+    return cat;
+  }
+
+  async updateServiceCategory(
+    id: string,
+    patch: Partial<ServiceCategory>
+  ): Promise<ServiceCategory> {
+    const data = this.read();
+    const cats = this.ensureCategories(data);
+    const idx = cats.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Categoría no encontrada.');
+    const prevName = cats[idx].name;
+    const nextName = patch.name?.trim() || prevName;
+    if (
+      nextName.toLowerCase() !== prevName.toLowerCase() &&
+      cats.some((c) => c.id !== id && c.name.toLowerCase() === nextName.toLowerCase())
+    ) {
+      throw new Error('Ya existe otra categoría con ese nombre.');
+    }
+    cats[idx] = {
+      ...cats[idx],
+      name: nextName,
+      active: typeof patch.active === 'boolean' ? patch.active : cats[idx].active,
+    };
+    if (nextName !== prevName) {
+      data.services = data.services.map((s) =>
+        s.category === prevName ? { ...s, category: nextName } : s
+      );
+    }
+    this.write(data);
+    return cats[idx];
+  }
+
+  async deleteServiceCategory(id: string): Promise<void> {
+    const data = this.read();
+    const cats = this.ensureCategories(data);
+    data.serviceCategories = cats.filter((c) => c.id !== id);
+    this.write(data);
+  }
+
   async getDayAvailability(
     date: string,
     serviceId?: string,
@@ -258,6 +333,7 @@ export class LocalStorageRepository implements IBarberRepository {
       depositPaid: Boolean(input.depositPaid),
       paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
       paymentReference: (input.paymentReference || '').trim(),
+      paymentReceiptUrl: (input.paymentReceiptUrl || '').trim(),
       clientDocumentType: (input.clientDocumentType || 'CC').trim().toUpperCase(),
       clientDocument: (input.clientDocument || '').trim().replace(/\s+/g, ''),
       clientName: input.clientName.trim(),
@@ -274,7 +350,9 @@ export class LocalStorageRepository implements IBarberRepository {
 
   async updateAppointment(
     id: string,
-    patch: Partial<Pick<Appointment, 'status' | 'notes' | 'depositPaid' | 'paymentReference'>>
+    patch: Partial<
+      Pick<Appointment, 'status' | 'notes' | 'depositPaid' | 'paymentReference' | 'paymentReceiptUrl'>
+    >
   ): Promise<Appointment> {
     const data = this.read();
     const idx = data.appointments.findIndex((a) => a.id === id);

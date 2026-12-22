@@ -1,6 +1,7 @@
 import { io, type Socket } from 'socket.io-client';
 import type {
   AvailabilityUpdateEvent,
+  BarberNotificationEvent,
   IRealtimeClient,
 } from '../../domain/ports/IRealtimeClient';
 
@@ -12,8 +13,10 @@ import type {
 export class SocketRealtimeClient implements IRealtimeClient {
   private socket: Socket | null = null;
   private availabilityListeners = new Set<(ev: AvailabilityUpdateEvent) => void>();
+  private barberNotificationListeners = new Set<(ev: BarberNotificationEvent) => void>();
   private configListeners = new Set<() => void>();
   private connectionListeners = new Set<(connected: boolean) => void>();
+  private subscribedBarberId: string | null = null;
   private _connected = false;
   private _socketId: string | null = null;
 
@@ -38,6 +41,9 @@ export class SocketRealtimeClient implements IRealtimeClient {
     socket.on('connect', () => {
       this._connected = true;
       this._socketId = socket.id || null;
+      if (this.subscribedBarberId) {
+        socket.emit('barber:subscribe', { barberId: this.subscribedBarberId });
+      }
       this.connectionListeners.forEach((fn) => fn(true));
     });
 
@@ -49,6 +55,10 @@ export class SocketRealtimeClient implements IRealtimeClient {
 
     socket.on('availability:updated', (ev: AvailabilityUpdateEvent) => {
       this.availabilityListeners.forEach((fn) => fn(ev));
+    });
+
+    socket.on('barber:notification', (ev: BarberNotificationEvent) => {
+      this.barberNotificationListeners.forEach((fn) => fn(ev));
     });
 
     socket.on('config:updated', () => {
@@ -75,9 +85,30 @@ export class SocketRealtimeClient implements IRealtimeClient {
     this.socket.emit('slot:release');
   }
 
+  subscribeBarber(barberId: string): void {
+    this.subscribedBarberId = barberId;
+    if (this._connected && this.socket) {
+      this.socket.emit('barber:subscribe', { barberId });
+    }
+  }
+
+  unsubscribeBarber(barberId: string): void {
+    if (this.subscribedBarberId === barberId) {
+      this.subscribedBarberId = null;
+    }
+    if (this._connected && this.socket) {
+      this.socket.emit('barber:unsubscribe', { barberId });
+    }
+  }
+
   onAvailabilityUpdate(listener: (ev: AvailabilityUpdateEvent) => void): () => void {
     this.availabilityListeners.add(listener);
     return () => this.availabilityListeners.delete(listener);
+  }
+
+  onBarberNotification(listener: (ev: BarberNotificationEvent) => void): () => void {
+    this.barberNotificationListeners.add(listener);
+    return () => this.barberNotificationListeners.delete(listener);
   }
 
   onConfigUpdate(listener: () => void): () => void {

@@ -43,6 +43,7 @@ export interface BusinessConfig {
   depositEnabled: boolean;
   depositPercentage: number;
   depositDeadlineMinutes: number;
+  depositReceiptRequired?: boolean;
   adminPin: string;
 }
 
@@ -64,6 +65,12 @@ export interface PaymentAccount {
   accountNumber: string;
   accountHolder: string;
   notes: string;
+  active: boolean;
+}
+
+export interface ServiceCategory {
+  id: string;
+  name: string;
   active: boolean;
 }
 
@@ -95,6 +102,7 @@ export interface Appointment {
   depositPaid: boolean;
   paymentAccountLabel: string;
   paymentReference: string;
+  paymentReceiptUrl?: string;
   clientDocumentType?: string;
   clientDocument?: string;
   clientName: string;
@@ -135,6 +143,7 @@ export interface AppConfigSnapshot {
   barbers: Barber[];
   paymentAccounts: PaymentAccount[];
   services: ServiceItem[];
+  serviceCategories?: ServiceCategory[];
   today: string;
 }
 
@@ -151,6 +160,7 @@ export interface CreateAppointmentInput {
   notes?: string;
   paymentAccountLabel?: string;
   paymentReference?: string;
+  paymentReceiptUrl?: string;
   status?: AppointmentStatus;
   depositPaid?: boolean;
 }
@@ -201,6 +211,7 @@ export interface PersistedStore {
   barbers: Barber[];
   paymentAccounts: PaymentAccount[];
   services: ServiceItem[];
+  serviceCategories?: ServiceCategory[];
   appointments: Appointment[];
   blockedSlots: Record<string, string[]>;
   closedDates: string[];

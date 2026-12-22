@@ -34,12 +34,30 @@ export class JsonBackendRepository {
 
   async getConfigSnapshot() {
     const data = loadData();
+    if (!data.serviceCategories || data.serviceCategories.length === 0) {
+      const names = Array.from(
+        new Set([
+          ...(data.services || []).map((s) => (s.category || '').trim()).filter(Boolean),
+          'Cortes',
+          'Barba',
+          'Combos',
+          'Tratamientos',
+        ])
+      );
+      data.serviceCategories = names.map((name, i) => ({
+        id: `cat-${i + 1}`,
+        name,
+        active: true,
+      }));
+      saveData(data);
+    }
     const { adminPin: _hidden, ...publicBusiness } = data.business || {};
     return {
       business: publicBusiness,
       barbers: data.barbers,
       paymentAccounts: data.paymentAccounts,
       services: data.services,
+      serviceCategories: data.serviceCategories,
       today: getBogotaDateStr(0),
       storageMode: this.mode,
     };
@@ -138,6 +156,56 @@ export class JsonBackendRepository {
     data.services[idx] = { ...data.services[idx], ...patch };
     saveData(data);
     return data.services[idx];
+  }
+
+  async createServiceCategory(input) {
+    const data = loadData();
+    if (!data.serviceCategories) data.serviceCategories = [];
+    const name = input.name.trim();
+    if (data.serviceCategories.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+      const err = new Error('Ya existe una categoría con ese nombre.');
+      err.statusCode = 409;
+      throw err;
+    }
+    const cat = { id: `cat-${Date.now()}`, name, active: true };
+    data.serviceCategories.push(cat);
+    saveData(data);
+    return cat;
+  }
+
+  async updateServiceCategory(id, patch) {
+    const data = loadData();
+    if (!data.serviceCategories) data.serviceCategories = [];
+    const idx = data.serviceCategories.findIndex((c) => c.id === id);
+    if (idx === -1) return null;
+    const prevName = data.serviceCategories[idx].name;
+    const nextName = typeof patch.name === 'string' && patch.name.trim() ? patch.name.trim() : prevName;
+    if (
+      nextName.toLowerCase() !== prevName.toLowerCase() &&
+      data.serviceCategories.some((c) => c.id !== id && c.name.toLowerCase() === nextName.toLowerCase())
+    ) {
+      const err = new Error('Ya existe otra categoría con ese nombre.');
+      err.statusCode = 409;
+      throw err;
+    }
+    data.serviceCategories[idx] = {
+      ...data.serviceCategories[idx],
+      name: nextName,
+      active: typeof patch.active === 'boolean' ? patch.active : data.serviceCategories[idx].active,
+    };
+    if (nextName !== prevName) {
+      data.services = (data.services || []).map((s) =>
+        s.category === prevName ? { ...s, category: nextName } : s
+      );
+    }
+    saveData(data);
+    return data.serviceCategories[idx];
+  }
+
+  async deleteServiceCategory(id) {
+    const data = loadData();
+    data.serviceCategories = (data.serviceCategories || []).filter((c) => c.id !== id);
+    saveData(data);
   }
 
   async deleteService(id) {
@@ -252,6 +320,8 @@ export class JsonBackendRepository {
       depositPaid: Boolean(input.depositPaid),
       paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
       paymentReference: (input.paymentReference || '').trim(),
+      paymentReceiptUrl: (input.paymentReceiptUrl || '').trim(),
+      barberReminderSentAt: null,
       clientDocumentType: (input.clientDocumentType || 'CC').trim().toUpperCase(),
       clientDocument: (input.clientDocument || '').trim().replace(/\s+/g, ''),
       clientName: input.clientName.trim(),
@@ -298,12 +368,32 @@ export class JsonBackendRepository {
     const data = loadData();
     const idx = data.appointments.findIndex((a) => a.id === id);
     if (idx === -1) return null;
-    const allowed = ['status', 'notes', 'depositPaid', 'paymentReference'];
+    const allowed = ['status', 'notes', 'depositPaid', 'paymentReference', 'paymentReceiptUrl'];
     for (const key of allowed) {
       if (patch[key] !== undefined) data.appointments[idx][key] = patch[key];
     }
     saveData(data);
     return data.appointments[idx];
+  }
+
+  async getPendingReminders(date) {
+    const data = loadData();
+    return (data.appointments || []).filter(
+      (a) =>
+        a.date === date &&
+        a.status !== 'cancelled' &&
+        a.status !== 'completed' &&
+        !a.barberReminderSentAt
+    );
+  }
+
+  async markBarberReminderSent(id) {
+    const data = loadData();
+    const idx = (data.appointments || []).findIndex((a) => a.id === id);
+    if (idx !== -1) {
+      data.appointments[idx].barberReminderSentAt = new Date().toISOString();
+      saveData(data);
+    }
   }
 
   async toggleSlotBlock(date, time, barberId = 'all') {

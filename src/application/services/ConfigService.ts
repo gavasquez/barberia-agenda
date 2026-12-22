@@ -3,6 +3,7 @@ import type {
   Barber,
   BusinessConfig,
   PaymentAccount,
+  ServiceCategory,
   ServiceItem,
 } from '../../domain/entities/types';
 import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
@@ -52,6 +53,18 @@ export class ConfigService {
 
   deleteService(id: string): Promise<void> {
     return this.repo.deleteService(id);
+  }
+
+  addServiceCategory(name: string): Promise<ServiceCategory> {
+    return this.repo.createServiceCategory({ name });
+  }
+
+  updateServiceCategory(id: string, patch: Partial<ServiceCategory>): Promise<ServiceCategory> {
+    return this.repo.updateServiceCategory(id, patch);
+  }
+
+  deleteServiceCategory(id: string): Promise<void> {
+    return this.repo.deleteServiceCategory(id);
   }
 
   toggleSlotBlock(date: string, time: string, barberId: string): Promise<string[]> {

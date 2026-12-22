@@ -53,11 +53,12 @@ export class PrismaBackendRepository {
   }
 
   async getConfigSnapshot() {
-    const [business, barbers, paymentAccounts, services] = await Promise.all([
+    const [business, barbers, paymentAccounts, services, serviceCategories] = await Promise.all([
       this.prisma.businessConfig.findUnique({ where: { id: 'default' } }),
       this.prisma.barber.findMany({ orderBy: { createdAt: 'asc' } }),
       this.prisma.paymentAccount.findMany({ orderBy: { createdAt: 'asc' } }),
       this.prisma.service.findMany({ orderBy: { createdAt: 'asc' } }),
+      this.prisma.serviceCategory.findMany({ orderBy: { createdAt: 'asc' } }),
     ]);
 
     const { adminPin: _hidden, ...publicBusiness } = business || {};
@@ -67,6 +68,7 @@ export class PrismaBackendRepository {
       barbers,
       paymentAccounts,
       services,
+      serviceCategories,
       today: getBogotaDateStr(0),
       storageMode: this.mode,
     };
@@ -157,6 +159,52 @@ export class PrismaBackendRepository {
 
   async deleteService(id) {
     await this.prisma.service.delete({ where: { id } }).catch(() => {});
+  }
+
+  async createServiceCategory(input) {
+    const name = input.name.trim();
+    const existing = await this.prisma.serviceCategory.findFirst({
+      where: { name: { equals: name, mode: 'insensitive' } },
+    });
+    if (existing) {
+      const err = new Error('Ya existe una categoría con ese nombre.');
+      err.statusCode = 409;
+      throw err;
+    }
+    return this.prisma.serviceCategory.create({
+      data: { name, active: true },
+    });
+  }
+
+  async updateServiceCategory(id, patch) {
+    const current = await this.prisma.serviceCategory.findUnique({ where: { id } });
+    if (!current) return null;
+    const data = {};
+    if (typeof patch.active === 'boolean') data.active = patch.active;
+    if (typeof patch.name === 'string' && patch.name.trim()) {
+      const newName = patch.name.trim();
+      const dup = await this.prisma.serviceCategory.findFirst({
+        where: { name: { equals: newName, mode: 'insensitive' }, NOT: { id } },
+      });
+      if (dup) {
+        const err = new Error('Ya existe otra categoría con ese nombre.');
+        err.statusCode = 409;
+        throw err;
+      }
+      data.name = newName;
+    }
+    const updated = await this.prisma.serviceCategory.update({ where: { id }, data });
+    if (data.name && data.name !== current.name) {
+      await this.prisma.service.updateMany({
+        where: { category: current.name },
+        data: { category: data.name },
+      });
+    }
+    return updated;
+  }
+
+  async deleteServiceCategory(id) {
+    await this.prisma.serviceCategory.delete({ where: { id } }).catch(() => {});
   }
 
   async getDayAvailability(date, serviceId, barberId = 'any', extraBlockedSlots = {}) {
@@ -307,6 +355,7 @@ export class PrismaBackendRepository {
               depositPaid: Boolean(input.depositPaid),
               paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
               paymentReference: (input.paymentReference || '').trim(),
+              paymentReceiptUrl: (input.paymentReceiptUrl || '').trim(),
               clientDocumentType: cleanDocType,
               clientDocument: cleanDoc,
               clientName: input.clientName.trim(),
@@ -346,8 +395,29 @@ export class PrismaBackendRepository {
     if (patch.notes !== undefined) data.notes = patch.notes;
     if (patch.depositPaid !== undefined) data.depositPaid = patch.depositPaid;
     if (patch.paymentReference !== undefined) data.paymentReference = patch.paymentReference;
+    if (patch.paymentReceiptUrl !== undefined) data.paymentReceiptUrl = patch.paymentReceiptUrl;
 
     return this.prisma.appointment.update({ where: { id }, data });
+  }
+
+  async getPendingReminders(date) {
+    return this.prisma.appointment.findMany({
+      where: {
+        date,
+        status: { in: ['pre_confirmed', 'pending', 'confirmed'] },
+        barberReminderSentAt: null,
+      },
+      orderBy: { time: 'asc' },
+    });
+  }
+
+  async markBarberReminderSent(id) {
+    await this.prisma.appointment
+      .update({
+        where: { id },
+        data: { barberReminderSentAt: new Date() },
+      })
+      .catch(() => {});
   }
 
   async toggleSlotBlock(date, time, barberId = 'all') {

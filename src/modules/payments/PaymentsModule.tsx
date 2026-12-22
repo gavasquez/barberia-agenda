@@ -17,6 +17,9 @@ export function PaymentsModule({ business, paymentAccounts, onChanged, onNotify 
   const [depositDeadlineMinutes, setDepositDeadlineMinutes] = useState(
     business.depositDeadlineMinutes
   );
+  const [depositReceiptRequired, setDepositReceiptRequired] = useState(
+    Boolean(business.depositReceiptRequired)
+  );
 
   const [newAcc, setNewAcc] = useState({
     bankName: '',
@@ -32,6 +35,7 @@ export function PaymentsModule({ business, paymentAccounts, onChanged, onNotify 
       depositEnabled,
       depositPercentage: Number(depositPercentage),
       depositDeadlineMinutes: Number(depositDeadlineMinutes),
+      depositReceiptRequired,
     });
     await onChanged();
     onNotify('Política de abono guardada');
@@ -125,6 +129,25 @@ export function PaymentsModule({ business, paymentAccounts, onChanged, onNotify 
             />
           </div>
         </div>
+
+        <label className="flex items-start gap-2.5 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={depositReceiptRequired}
+            onChange={(e) => setDepositReceiptRequired(e.target.checked)}
+            disabled={!depositEnabled}
+            className="w-4 h-4 mt-0.5 accent-amber-500"
+          />
+          <div>
+            <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+              Exigir imagen del comprobante de pago al pre-confirmar
+            </div>
+            <div className="text-[11px] text-zinc-500">
+              Si está desactivado (por defecto), el cliente puede adjuntar la captura del pago de
+              forma opcional.
+            </div>
+          </div>
+        </label>
 
         <button
           type="submit"

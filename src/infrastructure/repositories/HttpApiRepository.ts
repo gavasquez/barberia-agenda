@@ -8,6 +8,7 @@ import type {
   DayAvailability,
   DaySummary,
   PaymentAccount,
+  ServiceCategory,
   ServiceItem,
 } from '../../domain/entities/types';
 import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
@@ -165,6 +166,37 @@ export class HttpApiRepository implements IBarberRepository {
     );
   }
 
+  createServiceCategory(input: { name: string }): Promise<ServiceCategory> {
+    return this.withFallback(
+      () =>
+        this.request<ServiceCategory>('/api/service-categories', {
+          method: 'POST',
+          body: JSON.stringify(input),
+        }),
+      () => this.fallback.createServiceCategory(input)
+    );
+  }
+
+  updateServiceCategory(id: string, patch: Partial<ServiceCategory>): Promise<ServiceCategory> {
+    return this.withFallback(
+      () =>
+        this.request<ServiceCategory>(`/api/service-categories/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(patch),
+        }),
+      () => this.fallback.updateServiceCategory(id, patch)
+    );
+  }
+
+  deleteServiceCategory(id: string): Promise<void> {
+    return this.withFallback(
+      async () => {
+        await this.request(`/api/service-categories/${id}`, { method: 'DELETE' });
+      },
+      () => this.fallback.deleteServiceCategory(id)
+    );
+  }
+
   getDayAvailability(date: string, serviceId?: string, barberId = 'any'): Promise<DayAvailability> {
     const q = new URLSearchParams({ date, barberId });
     if (serviceId) q.set('serviceId', serviceId);
@@ -221,7 +253,9 @@ export class HttpApiRepository implements IBarberRepository {
 
   updateAppointment(
     id: string,
-    patch: Partial<Pick<Appointment, 'status' | 'notes' | 'depositPaid' | 'paymentReference'>>
+    patch: Partial<
+      Pick<Appointment, 'status' | 'notes' | 'depositPaid' | 'paymentReference' | 'paymentReceiptUrl'>
+    >
   ): Promise<Appointment> {
     return this.withFallback(
       () =>

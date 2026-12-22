@@ -8,6 +8,7 @@ import type {
   DayAvailability,
   DaySummary,
   PaymentAccount,
+  ServiceCategory,
   ServiceItem,
 } from '../entities/types';
 
@@ -31,6 +32,10 @@ export interface IBarberRepository {
   updateService(id: string, patch: Partial<ServiceItem>): Promise<ServiceItem>;
   deleteService(id: string): Promise<void>;
 
+  createServiceCategory(input: { name: string }): Promise<ServiceCategory>;
+  updateServiceCategory(id: string, patch: Partial<ServiceCategory>): Promise<ServiceCategory>;
+  deleteServiceCategory(id: string): Promise<void>;
+
   getDayAvailability(date: string, serviceId?: string, barberId?: string): Promise<DayAvailability>;
   getDaysSummary(days: number, serviceId?: string, barberId?: string): Promise<DaySummary[]>;
 
@@ -42,7 +47,9 @@ export interface IBarberRepository {
   createAppointment(input: CreateAppointmentInput): Promise<Appointment>;
   updateAppointment(
     id: string,
-    patch: Partial<Pick<Appointment, 'status' | 'notes' | 'depositPaid' | 'paymentReference'>>
+    patch: Partial<
+      Pick<Appointment, 'status' | 'notes' | 'depositPaid' | 'paymentReference' | 'paymentReceiptUrl'>
+    >
   ): Promise<Appointment>;
 
   toggleSlotBlock(date: string, time: string, barberId: string): Promise<string[]>;
