@@ -453,7 +453,12 @@ export class PrismaBackendRepository {
 
           const snapshot = await this._buildStoreSnapshot(tx);
           snapshot.appointments = snapshot.appointments.filter((a) => a.id !== id);
-          const dayAvail = computeDaySlots(snapshot, targetDate, existing.serviceId, targetBarberId);
+          const dayAvail = computeDaySlots(
+            snapshot,
+            targetDate,
+            existing.duration || 30,
+            targetBarberId
+          );
           if (dayAvail.isClosedDay) {
             const err = new Error('La barbería está cerrada en la fecha seleccionada.');
             err.statusCode = 409;
