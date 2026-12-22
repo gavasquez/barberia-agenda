@@ -112,7 +112,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
   const [lookingUpDoc, setLookingUpDoc] = useState(false);
 
   const [selectedAccountId, setSelectedAccountId] = useState(activeAccounts[0]?.id || '');
-  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentMode, setPaymentMode] = useState<'deposit' | 'full'>('deposit');
   const [paymentReceiptUrl, setPaymentReceiptUrl] = useState('');
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -317,13 +317,14 @@ export function BookingPage({ config, onBookingCreated }: Props) {
           clientEmail: clientEmail.trim(),
           notes: notes.trim(),
           paymentAccountLabel: chosenAcc ? chosenAcc.bankName : '',
-          paymentReference: paymentReference.trim(),
           paymentReceiptUrl,
+          paymentMode: depositEnabled ? paymentMode : undefined,
         },
         business
       );
       setConfirmedApt(created);
       setPaymentReceiptUrl('');
+      setPaymentMode('deposit');
       setStep(6);
       onBookingCreated();
     } catch (err) {
@@ -352,7 +353,8 @@ export function BookingPage({ config, onBookingCreated }: Props) {
     setClientEmail('');
     setLookupInfo(null);
     setNotes('');
-    setPaymentReference('');
+    setPaymentMode('deposit');
+    setPaymentReceiptUrl('');
     setError('');
     setConfirmedApt(null);
   };
@@ -1008,13 +1010,18 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                   <div>
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-bold mb-1.5">
                       <Wallet className="w-3.5 h-3.5" />
-                      Pre-confirmación · Pago de abono
+                      Pre-confirmación · Pago de reserva
                     </div>
                     <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
-                      Transfiere el {depositCalc.percentage}% para asegurar tu cupo
+                      {paymentMode === 'full'
+                        ? 'Paga el 100% del servicio por adelantado'
+                        : `Transfiere el ${depositCalc.percentage}% para asegurar tu cupo`}
                     </h2>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                      {paymentGateway.getInstructions(activeAccounts, depositCalc.depositAmount)}
+                      {paymentGateway.getInstructions(
+                        activeAccounts,
+                        paymentMode === 'full' ? depositCalc.totalAmount : depositCalc.depositAmount
+                      )}
                     </p>
                   </div>
 
@@ -1022,6 +1029,49 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                     <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex items-center gap-2">
                       <AlertCircle className="w-4 h-4 shrink-0" />
                       {error}
+                    </div>
+                  )}
+
+                  {depositCalc.percentage < 100 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMode('deposit')}
+                        className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                          paymentMode === 'deposit'
+                            ? 'border-amber-500 bg-amber-500/10'
+                            : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 hover:border-zinc-400'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold text-zinc-900 dark:text-white">
+                          Solo abono ({depositCalc.percentage}%)
+                        </div>
+                        <div className="text-sm font-black text-amber-600 dark:text-amber-400 mt-0.5">
+                          {formatCOP(depositCalc.depositAmount)}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          Saldo en barbería: {formatCOP(depositCalc.remainingAmount)}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMode('full')}
+                        className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                          paymentMode === 'full'
+                            ? 'border-emerald-500 bg-emerald-500/10'
+                            : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 hover:border-zinc-400'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold text-zinc-900 dark:text-white">
+                          Pago total (100%)
+                        </div>
+                        <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                          {formatCOP(depositCalc.totalAmount)}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          Sin saldo pendiente ($0)
+                        </div>
+                      </button>
                     </div>
                   )}
 
@@ -1034,16 +1084,22 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                     </div>
                     <div className="sm:border-x sm:border-zinc-800 sm:px-4">
                       <div className="text-[11px] text-amber-400 font-semibold">
-                        Abono ahora ({depositCalc.percentage}%)
+                        {paymentMode === 'full'
+                          ? 'Pago total ahora (100%)'
+                          : `Abono ahora (${depositCalc.percentage}%)`}
                       </div>
                       <div className="text-2xl font-black text-amber-400 mt-0.5">
-                        {formatCOP(depositCalc.depositAmount)}
+                        {formatCOP(
+                          paymentMode === 'full'
+                            ? depositCalc.totalAmount
+                            : depositCalc.depositAmount
+                        )}
                       </div>
                     </div>
                     <div className="sm:pl-2">
                       <div className="text-[11px] text-zinc-400">Saldo en barbería</div>
                       <div className="text-base font-bold text-zinc-200 mt-0.5">
-                        {formatCOP(depositCalc.remainingAmount)}
+                        {formatCOP(paymentMode === 'full' ? 0 : depositCalc.remainingAmount)}
                       </div>
                     </div>
                   </div>
@@ -1187,20 +1243,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                           />
                         </label>
                       )}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                        Número de referencia (opcional)
-                      </label>
-                      <input
-                        type="text"
-                        value={paymentReference}
-                        onChange={(e) => setPaymentReference(e.target.value)}
-                        placeholder="Ej: NQ-984512 o últimos 4 dígitos"
-                        className="w-full px-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      />
-                      <p className="text-[11px] text-zinc-500 mt-1">
+                      <p className="text-[11px] text-zinc-500 mt-1.5">
                         Plazo sugerido para validar tu comprobante:{' '}
                         {business.depositDeadlineMinutes || 30} minutos.
                       </p>
@@ -1225,6 +1268,8 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                   >
                     {submitting
                       ? 'Registrando pre-reserva...'
+                      : paymentMode === 'full'
+                      ? `Pre-confirmar cita (Pago total ${formatCOP(depositCalc.totalAmount)})`
                       : `Pre-confirmar cita (Abono ${formatCOP(depositCalc.depositAmount)})`}
                   </button>
                 </div>

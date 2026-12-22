@@ -292,8 +292,17 @@ export class PrismaBackendRepository {
 
           const depositEnabled =
             Boolean(data.business.depositEnabled) && Number(data.business.depositPercentage) > 0;
-          const depositPct = depositEnabled ? Number(data.business.depositPercentage) : 0;
-          const depositAmount = depositEnabled ? Math.round((service.price * depositPct) / 100) : 0;
+          const isFullPayment = depositEnabled && input.paymentMode === 'full';
+          const depositPct = depositEnabled
+            ? isFullPayment
+              ? 100
+              : Number(data.business.depositPercentage)
+            : 0;
+          const depositAmount = depositEnabled
+            ? isFullPayment
+              ? service.price
+              : Math.round((service.price * depositPct) / 100)
+            : 0;
           const remainingAmount = service.price - depositAmount;
           const finalStatus = input.status || (depositEnabled ? 'pre_confirmed' : 'confirmed');
 
@@ -394,6 +403,9 @@ export class PrismaBackendRepository {
     }
     if (patch.notes !== undefined) data.notes = patch.notes;
     if (patch.depositPaid !== undefined) data.depositPaid = patch.depositPaid;
+    if (patch.depositPercentage !== undefined) data.depositPercentage = Number(patch.depositPercentage);
+    if (patch.depositAmount !== undefined) data.depositAmount = Number(patch.depositAmount);
+    if (patch.remainingAmount !== undefined) data.remainingAmount = Number(patch.remainingAmount);
     if (patch.paymentReference !== undefined) data.paymentReference = patch.paymentReference;
     if (patch.paymentReceiptUrl !== undefined) data.paymentReceiptUrl = patch.paymentReceiptUrl;
 

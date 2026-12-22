@@ -187,9 +187,16 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     .filter((a) => a.depositPaid)
     .reduce((sum, a) => sum + Number(a.depositAmount || 0), 0);
 
-  const handleVerifyDeposit = async (apt: Appointment) => {
-    await bookingService.verifyDepositAndConfirm(apt.id, business);
-    showToast(`Abono verificado · ${apt.code} confirmada`);
+  const handleVerifyDeposit = async (apt: Appointment, markFullPayment = false) => {
+    await bookingService.verifyDepositAndConfirm(apt.id, business, {
+      markFullPayment,
+      totalPrice: apt.price,
+    });
+    showToast(
+      markFullPayment || apt.remainingAmount === 0
+        ? `Pago total verificado · ${apt.code} confirmada ($0 pendiente)`
+        : `Abono verificado · ${apt.code} confirmada`
+    );
     loadDayData();
   };
 
@@ -620,10 +627,18 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                         {apt.barberName} · {apt.clientPhone}
                       </div>
                       {apt.depositRequired && (
-                        <div className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">
-                          Abono ({apt.depositPercentage}%): {formatCOP(apt.depositAmount)}
+                        <div className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                          {apt.remainingAmount === 0 ? (
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                              Pago total (100%): {formatCOP(apt.depositAmount)} · Sin saldo pendiente
+                            </span>
+                          ) : (
+                            <span>
+                              Abono ({apt.depositPercentage}%): {formatCOP(apt.depositAmount)} ·
+                              Saldo: {formatCOP(apt.remainingAmount)}
+                            </span>
+                          )}
                           {apt.paymentAccountLabel ? ` · ${apt.paymentAccountLabel}` : ''}
-                          {apt.paymentReference ? ` · Ref: ${apt.paymentReference}` : ''}
                         </div>
                       )}
                     </div>
@@ -642,14 +657,26 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                         </button>
                       )}
                       {apt.status === 'pre_confirmed' && (
-                        <button
-                          type="button"
-                          onClick={() => handleVerifyDeposit(apt)}
-                          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          Verificar abono
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleVerifyDeposit(apt, apt.remainingAmount === 0)}
+                            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            {apt.remainingAmount === 0 ? 'Confirmar pago total' : 'Verificar abono'}
+                          </button>
+                          {apt.remainingAmount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handleVerifyDeposit(apt, true)}
+                              title="Confirmar si el comprobante corresponde al 100% del servicio"
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              Pago total
+                            </button>
+                          )}
+                        </>
                       )}
                       {apt.clientPhone && apt.clientPhone !== 'Presencial' && (
                         <a
@@ -867,27 +894,43 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
               />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => setReceiptModalApt(null)}
-                className="flex-1 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
               >
                 Cerrar
               </button>
               {receiptModalApt.status === 'pre_confirmed' && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const target = receiptModalApt;
-                    setReceiptModalApt(null);
-                    await handleVerifyDeposit(target);
-                  }}
-                  className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Verificar abono
-                </button>
+                <>
+                  {receiptModalApt.remainingAmount > 0 && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const target = receiptModalApt;
+                        setReceiptModalApt(null);
+                        await handleVerifyDeposit(target, false);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Confirmar abono ({formatCOP(receiptModalApt.depositAmount)})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const target = receiptModalApt;
+                      setReceiptModalApt(null);
+                      await handleVerifyDeposit(target, true);
+                    }}
+                    className="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Confirmar pago total ({formatCOP(receiptModalApt.price)})
+                  </button>
+                </>
               )}
             </div>
           </div>

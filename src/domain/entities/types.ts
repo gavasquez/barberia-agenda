@@ -161,6 +161,7 @@ export interface CreateAppointmentInput {
   paymentAccountLabel?: string;
   paymentReference?: string;
   paymentReceiptUrl?: string;
+  paymentMode?: 'deposit' | 'full';
   status?: AppointmentStatus;
   depositPaid?: boolean;
 }

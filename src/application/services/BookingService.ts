@@ -51,12 +51,24 @@ export class BookingService {
 
   async verifyDepositAndConfirm(
     id: string,
-    business: BusinessConfig
+    business: BusinessConfig,
+    options?: { markFullPayment?: boolean; totalPrice?: number }
   ): Promise<Appointment> {
-    const appointment = await this.repo.updateAppointment(id, {
+    const patch: Partial<
+      Pick<
+        Appointment,
+        'status' | 'depositPaid' | 'depositPercentage' | 'depositAmount' | 'remainingAmount'
+      >
+    > = {
       status: 'confirmed',
       depositPaid: true,
-    });
+    };
+    if (options?.markFullPayment && typeof options.totalPrice === 'number') {
+      patch.depositPercentage = 100;
+      patch.depositAmount = options.totalPrice;
+      patch.remainingAmount = 0;
+    }
+    const appointment = await this.repo.updateAppointment(id, patch);
     await this.eventBus.publish({
       type: 'DEPOSIT_VERIFIED',
       appointment,

@@ -254,7 +254,17 @@ export class HttpApiRepository implements IBarberRepository {
   updateAppointment(
     id: string,
     patch: Partial<
-      Pick<Appointment, 'status' | 'notes' | 'depositPaid' | 'paymentReference' | 'paymentReceiptUrl'>
+      Pick<
+        Appointment,
+        | 'status'
+        | 'notes'
+        | 'depositPaid'
+        | 'depositPercentage'
+        | 'depositAmount'
+        | 'remainingAmount'
+        | 'paymentReference'
+        | 'paymentReceiptUrl'
+      >
     >
   ): Promise<Appointment> {
     return this.withFallback(

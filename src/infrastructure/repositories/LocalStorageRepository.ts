@@ -327,9 +327,12 @@ export class LocalStorageRepository implements IBarberRepository {
       duration: service.duration,
       price: service.price,
       depositRequired: deposit.required,
-      depositPercentage: deposit.percentage,
-      depositAmount: deposit.depositAmount,
-      remainingAmount: deposit.remainingAmount,
+      depositPercentage:
+        deposit.required && input.paymentMode === 'full' ? 100 : deposit.percentage,
+      depositAmount:
+        deposit.required && input.paymentMode === 'full' ? service.price : deposit.depositAmount,
+      remainingAmount:
+        deposit.required && input.paymentMode === 'full' ? 0 : deposit.remainingAmount,
       depositPaid: Boolean(input.depositPaid),
       paymentAccountLabel: (input.paymentAccountLabel || '').trim(),
       paymentReference: (input.paymentReference || '').trim(),
@@ -351,7 +354,17 @@ export class LocalStorageRepository implements IBarberRepository {
   async updateAppointment(
     id: string,
     patch: Partial<
-      Pick<Appointment, 'status' | 'notes' | 'depositPaid' | 'paymentReference' | 'paymentReceiptUrl'>
+      Pick<
+        Appointment,
+        | 'status'
+        | 'notes'
+        | 'depositPaid'
+        | 'depositPercentage'
+        | 'depositAmount'
+        | 'remainingAmount'
+        | 'paymentReference'
+        | 'paymentReceiptUrl'
+      >
     >
   ): Promise<Appointment> {
     const data = this.read();

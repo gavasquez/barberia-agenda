@@ -297,8 +297,17 @@ export class JsonBackendRepository {
 
     const depositEnabled =
       Boolean(data.business.depositEnabled) && Number(data.business.depositPercentage) > 0;
-    const depositPct = depositEnabled ? Number(data.business.depositPercentage) : 0;
-    const depositAmount = depositEnabled ? Math.round((service.price * depositPct) / 100) : 0;
+    const isFullPayment = depositEnabled && input.paymentMode === 'full';
+    const depositPct = depositEnabled
+      ? isFullPayment
+        ? 100
+        : Number(data.business.depositPercentage)
+      : 0;
+    const depositAmount = depositEnabled
+      ? isFullPayment
+        ? service.price
+        : Math.round((service.price * depositPct) / 100)
+      : 0;
     const remainingAmount = service.price - depositAmount;
     const finalStatus = input.status || (depositEnabled ? 'pre_confirmed' : 'confirmed');
 
@@ -368,7 +377,16 @@ export class JsonBackendRepository {
     const data = loadData();
     const idx = data.appointments.findIndex((a) => a.id === id);
     if (idx === -1) return null;
-    const allowed = ['status', 'notes', 'depositPaid', 'paymentReference', 'paymentReceiptUrl'];
+    const allowed = [
+      'status',
+      'notes',
+      'depositPaid',
+      'depositPercentage',
+      'depositAmount',
+      'remainingAmount',
+      'paymentReference',
+      'paymentReceiptUrl',
+    ];
     for (const key of allowed) {
       if (patch[key] !== undefined) data.appointments[idx][key] = patch[key];
     }
