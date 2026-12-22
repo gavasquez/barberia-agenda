@@ -576,9 +576,82 @@ export function BookingPage({ config, onBookingCreated }: Props) {
               </div>
             )}
 
-            {/* STEP 1: SERVICE */}
+            {/* STEP 1: MODALITY & SERVICE */}
             {step === 1 && (
               <div className="space-y-4">
+                {homeServiceEnabled && (
+                  <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-2.5">
+                    <div className="text-xs font-extrabold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      ¿Dónde deseas recibir el servicio?
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectModality('in_shop')}
+                        className={`text-left rounded-2xl p-3.5 border transition flex items-center gap-3 cursor-pointer ${
+                          !isHomeService
+                            ? 'bg-amber-500/10 border-amber-500 ring-2 ring-amber-500/20'
+                            : 'bg-zinc-50 dark:bg-zinc-950/60 border-zinc-200 dark:border-zinc-800 hover:border-amber-500/60'
+                        }`}
+                      >
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                            !isHomeService
+                              ? 'bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950'
+                              : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                          }`}
+                        >
+                          <Store className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-sm text-zinc-900 dark:text-white">
+                            En barbería
+                          </div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            Atención en el local · Sin recargo
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSelectModality('home')}
+                        className={`text-left rounded-2xl p-3.5 border transition flex items-center gap-3 cursor-pointer ${
+                          isHomeService
+                            ? 'bg-sky-500/10 border-sky-500 ring-2 ring-sky-500/20'
+                            : 'bg-zinc-50 dark:bg-zinc-950/60 border-zinc-200 dark:border-zinc-800 hover:border-sky-500/60'
+                        }`}
+                      >
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                            isHomeService
+                              ? 'bg-sky-600 text-white'
+                              : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                          }`}
+                        >
+                          <Home className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-sm text-zinc-900 dark:text-white flex items-center gap-1.5 flex-wrap">
+                            A domicilio
+                            {homeServiceFee > 0 && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                                +{formatCOP(homeServiceFee)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            Vamos hasta tu dirección
+                            {homeServiceExtraMinutes > 0
+                              ? ` · +${homeServiceExtraMinutes} min traslado`
+                              : ''}
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
                     1. Selecciona tu servicio
@@ -603,13 +676,18 @@ export function BookingPage({ config, onBookingCreated }: Props) {
 
                 <div className="space-y-3">
                   {filteredServices.map((srv) => {
-                    const calc = paymentGateway.calculateDeposit(srv.price, business);
+                    const cardPrice = srv.price + appliedHomeFee;
+                    const calc = paymentGateway.calculateDeposit(cardPrice, business);
                     return (
                       <button
                         key={srv.id}
                         type="button"
                         onClick={() => handleSelectService(srv)}
-                        className="w-full text-left bg-white dark:bg-zinc-900/90 hover:bg-amber-50/40 dark:hover:bg-zinc-800/90 border border-zinc-200 dark:border-zinc-800 hover:border-amber-500 rounded-2xl p-4 transition flex items-center justify-between gap-3 group cursor-pointer"
+                        className={`w-full text-left bg-white dark:bg-zinc-900/90 border rounded-2xl p-4 transition flex items-center justify-between gap-3 group cursor-pointer ${
+                          isHomeService
+                            ? 'border-zinc-200 dark:border-zinc-800 hover:border-sky-500 hover:bg-sky-50/40 dark:hover:bg-zinc-800/90'
+                            : 'border-zinc-200 dark:border-zinc-800 hover:border-amber-500 hover:bg-amber-50/40 dark:hover:bg-zinc-800/90'
+                        }`}
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -621,13 +699,19 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                                 {srv.category}
                               </span>
                             )}
+                            {isHomeService && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                                <Home className="w-2.5 h-2.5" />
+                                A domicilio
+                              </span>
+                            )}
                           </div>
                           {srv.description && (
                             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                               {srv.description}
                             </p>
                           )}
-                          <div className="flex items-center gap-3 mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                          <div className="flex items-center gap-3 flex-wrap mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                             <span className="inline-flex items-center gap-1">
                               <Clock className="w-3.5 h-3.5 text-amber-500" />
                               {srv.duration} min
@@ -640,9 +724,22 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-extrabold text-zinc-900 dark:text-amber-400 text-sm bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-3 py-1.5 rounded-xl">
-                            {formatCOP(srv.price)}
-                          </span>
+                          <div className="text-right">
+                            <span
+                              className={`block font-extrabold text-sm bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-3 py-1.5 rounded-xl ${
+                                isHomeService
+                                  ? 'text-sky-700 dark:text-sky-400'
+                                  : 'text-zinc-900 dark:text-amber-400'
+                              }`}
+                            >
+                              {formatCOP(cardPrice)}
+                            </span>
+                            {isHomeService && appliedHomeFee > 0 && (
+                              <span className="block text-[10px] text-sky-600 dark:text-sky-400 mt-0.5">
+                                incl. domicilio
+                              </span>
+                            )}
+                          </div>
                           <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-amber-500" />
                         </div>
                       </button>
@@ -652,12 +749,12 @@ export function BookingPage({ config, onBookingCreated }: Props) {
               </div>
             )}
 
-            {/* STEP 2: MODALITY & BARBER */}
+            {/* STEP 2: BARBER */}
             {step === 2 && selectedService && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
-                    2. {homeServiceEnabled ? 'Modalidad y barbero' : 'Elige tu barbero'}
+                    2. Elige tu barbero
                   </h2>
                   <button
                     type="button"
@@ -669,64 +766,19 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                   </button>
                 </div>
 
-                {homeServiceEnabled && (
-                  <div className="space-y-2">
-                    <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
-                      ¿Dónde deseas recibir el servicio?
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectModality('in_shop')}
-                        className={`text-left rounded-2xl p-3.5 border transition flex items-center gap-3 cursor-pointer ${
-                          !isHomeService
-                            ? 'bg-amber-500/10 border-amber-500 ring-2 ring-amber-500/20'
-                            : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-amber-500/60'
-                        }`}
-                      >
-                        <div className="w-10 h-10 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 flex items-center justify-center shrink-0">
-                          <Store className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="font-extrabold text-sm text-zinc-900 dark:text-white">
-                            En barbería
-                          </div>
-                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                            Sin recargo · {formatCOP(selectedService.price)}
-                          </div>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSelectModality('home')}
-                        className={`text-left rounded-2xl p-3.5 border transition flex items-center gap-3 cursor-pointer ${
-                          isHomeService
-                            ? 'bg-sky-500/10 border-sky-500 ring-2 ring-sky-500/20'
-                            : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-sky-500/60'
-                        }`}
-                      >
-                        <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
-                          <Home className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="font-extrabold text-sm text-zinc-900 dark:text-white flex items-center gap-1.5">
-                            A domicilio
-                            {homeServiceFee > 0 && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                                +{formatCOP(homeServiceFee)}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                            Total {formatCOP(selectedService.price + homeServiceFee)}
-                            {homeServiceExtraMinutes > 0
-                              ? ` · +${homeServiceExtraMinutes} min traslado`
-                              : ''}
-                          </div>
-                        </div>
-                      </button>
-                    </div>
+                {isHomeService && (
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs text-sky-700 dark:text-sky-300">
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <Home className="w-3.5 h-3.5 shrink-0" />
+                      Servicio a domicilio · Mostrando barberos disponibles para desplazamiento
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectModality('in_shop')}
+                      className="underline font-bold shrink-0 cursor-pointer"
+                    >
+                      Cambiar a local
+                    </button>
                   </div>
                 )}
 
