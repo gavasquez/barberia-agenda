@@ -643,17 +643,28 @@ app.patch(
   requireAuth,
   wrap(async (req, res) => {
     const authUser = req.user;
+    const existingList = await repo.listAppointments({});
+    const target = existingList.find((a) => a.id === req.params.id);
+    if (!target) return res.status(404).json({ error: 'Cita no encontrada.' });
+
     if (authUser.role === 'barber' && authUser.barberId) {
-      const existingList = await repo.listAppointments({});
-      const target = existingList.find((a) => a.id === req.params.id);
-      if (target && target.barberId !== authUser.barberId) {
+      if (target.barberId !== authUser.barberId) {
         return res.status(403).json({
           error: 'No tienes permisos para modificar citas de otro barbero.',
         });
       }
+      if (req.body?.barberId && req.body.barberId !== authUser.barberId) {
+        return res.status(403).json({
+          error: 'Solo un administrador o recepcionista puede reasignar la cita a otro barbero.',
+        });
+      }
     }
+
     const updated = await repo.updateAppointment(req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: 'Cita no encontrada.' });
+    if (target.date !== updated.date || target.barberId !== updated.barberId) {
+      emitAvailability(target.date, target.barberId, 'appointment_rescheduled');
+    }
     emitAvailability(updated.date, updated.barberId, 'appointment_updated');
     res.json(updated);
   })

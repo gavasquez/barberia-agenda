@@ -400,22 +400,89 @@ export class PrismaBackendRepository {
     const existing = await this.prisma.appointment.findUnique({ where: { id } });
     if (!existing) return null;
 
-    const data = {};
-    if (patch.status !== undefined) {
-      data.status = patch.status;
-      data.activeSlotKey = isInactiveAppointmentStatus(patch.status)
-        ? null
-        : `${existing.barberId}__${existing.date}__${existing.time}`;
-    }
-    if (patch.notes !== undefined) data.notes = patch.notes;
-    if (patch.depositPaid !== undefined) data.depositPaid = patch.depositPaid;
-    if (patch.depositPercentage !== undefined) data.depositPercentage = Number(patch.depositPercentage);
-    if (patch.depositAmount !== undefined) data.depositAmount = Number(patch.depositAmount);
-    if (patch.remainingAmount !== undefined) data.remainingAmount = Number(patch.remainingAmount);
-    if (patch.paymentReference !== undefined) data.paymentReference = patch.paymentReference;
-    if (patch.paymentReceiptUrl !== undefined) data.paymentReceiptUrl = patch.paymentReceiptUrl;
+    const isRescheduling =
+      (patch.date !== undefined && patch.date !== existing.date) ||
+      (patch.time !== undefined && patch.time !== existing.time) ||
+      (patch.barberId !== undefined && patch.barberId !== existing.barberId);
 
-    return this.prisma.appointment.update({ where: { id }, data });
+    const buildData = (targetDate, targetTime, targetBarberId, targetBarberName) => {
+      const nextStatus = patch.status !== undefined ? patch.status : existing.status;
+      const data = {};
+      if (patch.status !== undefined) data.status = patch.status;
+      if (isRescheduling || patch.status !== undefined) {
+        data.activeSlotKey = isInactiveAppointmentStatus(nextStatus)
+          ? null
+          : `${targetBarberId}__${targetDate}__${targetTime}`;
+      }
+      if (isRescheduling) {
+        data.date = targetDate;
+        data.time = targetTime;
+        data.barberId = targetBarberId;
+        data.barberName = targetBarberName;
+        data.barberReminderSentAt = null;
+      }
+      if (patch.notes !== undefined) data.notes = patch.notes;
+      if (patch.depositPaid !== undefined) data.depositPaid = patch.depositPaid;
+      if (patch.depositPercentage !== undefined)
+        data.depositPercentage = Number(patch.depositPercentage);
+      if (patch.depositAmount !== undefined) data.depositAmount = Number(patch.depositAmount);
+      if (patch.remainingAmount !== undefined) data.remainingAmount = Number(patch.remainingAmount);
+      if (patch.paymentReference !== undefined) data.paymentReference = patch.paymentReference;
+      if (patch.paymentReceiptUrl !== undefined) data.paymentReceiptUrl = patch.paymentReceiptUrl;
+      return data;
+    };
+
+    if (!isRescheduling) {
+      const data = buildData(existing.date, existing.time, existing.barberId, existing.barberName);
+      return this.prisma.appointment.update({ where: { id }, data });
+    }
+
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const targetDate = patch.date || existing.date;
+          const targetTime = patch.time || existing.time;
+          const targetBarberId = patch.barberId || existing.barberId;
+
+          const barber = await tx.barber.findUnique({ where: { id: targetBarberId } });
+          if (!barber || barber.active === false) {
+            const err = new Error('El barbero seleccionado no está disponible.');
+            err.statusCode = 400;
+            throw err;
+          }
+
+          const snapshot = await this._buildStoreSnapshot(tx);
+          snapshot.appointments = snapshot.appointments.filter((a) => a.id !== id);
+          const dayAvail = computeDaySlots(snapshot, targetDate, existing.serviceId, targetBarberId);
+          if (dayAvail.isClosedDay) {
+            const err = new Error('La barbería está cerrada en la fecha seleccionada.');
+            err.statusCode = 409;
+            throw err;
+          }
+          const slot = dayAvail.slots.find((s) => s.time === targetTime);
+          if (!slot || slot.status !== 'available') {
+            const err = new Error(
+              'El nuevo horario seleccionado no está disponible. Elige otra hora.'
+            );
+            err.statusCode = 409;
+            throw err;
+          }
+
+          const data = buildData(targetDate, targetTime, barber.id, barber.name);
+          return tx.appointment.update({ where: { id }, data });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      );
+    } catch (err) {
+      if (err?.code === 'P2002' || err?.code === 'P2034') {
+        const conflict = new Error(
+          'Ese horario acaba de ser ocupado por otro cliente. Elige otra hora.'
+        );
+        conflict.statusCode = 409;
+        throw conflict;
+      }
+      throw err;
+    }
   }
 
   async getPendingReminders(date) {

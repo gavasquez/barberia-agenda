@@ -379,6 +379,48 @@ export class JsonBackendRepository {
     const data = loadData();
     const idx = data.appointments.findIndex((a) => a.id === id);
     if (idx === -1) return null;
+    const existing = data.appointments[idx];
+
+    const isRescheduling =
+      (patch.date !== undefined && patch.date !== existing.date) ||
+      (patch.time !== undefined && patch.time !== existing.time) ||
+      (patch.barberId !== undefined && patch.barberId !== existing.barberId);
+
+    if (isRescheduling) {
+      const targetDate = patch.date || existing.date;
+      const targetTime = patch.time || existing.time;
+      const targetBarberId = patch.barberId || existing.barberId;
+      const barber = data.barbers.find((b) => b.id === targetBarberId && b.active !== false);
+      if (!barber) {
+        const err = new Error('El barbero seleccionado no está disponible.');
+        err.statusCode = 400;
+        throw err;
+      }
+      const snapshot = {
+        ...data,
+        appointments: data.appointments.filter((a) => a.id !== id),
+      };
+      const dayAvail = computeDaySlots(snapshot, targetDate, existing.serviceId, targetBarberId);
+      if (dayAvail.isClosedDay) {
+        const err = new Error('La barbería está cerrada en la fecha seleccionada.');
+        err.statusCode = 409;
+        throw err;
+      }
+      const slot = dayAvail.slots.find((s) => s.time === targetTime);
+      if (!slot || slot.status !== 'available') {
+        const err = new Error(
+          'El nuevo horario seleccionado no está disponible. Elige otra hora.'
+        );
+        err.statusCode = 409;
+        throw err;
+      }
+      data.appointments[idx].date = targetDate;
+      data.appointments[idx].time = targetTime;
+      data.appointments[idx].barberId = barber.id;
+      data.appointments[idx].barberName = barber.name;
+      data.appointments[idx].barberReminderSentAt = null;
+    }
+
     const allowed = [
       'status',
       'notes',

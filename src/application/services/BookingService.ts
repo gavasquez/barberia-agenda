@@ -100,6 +100,13 @@ export class BookingService {
     return appointment;
   }
 
+  async rescheduleBooking(
+    id: string,
+    payload: { date: string; time: string; barberId?: string; notes?: string }
+  ): Promise<Appointment> {
+    return this.repo.updateAppointment(id, payload);
+  }
+
   async markCompleted(id: string): Promise<Appointment> {
     return this.repo.updateAppointment(id, { status: 'completed' });
   }

@@ -3,6 +3,7 @@ import {
   Ban,
   BarChart3,
   Calendar,
+  CalendarClock,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -35,7 +36,12 @@ import {
   type AppointmentStatus,
   type DayAvailability,
 } from '../../domain/entities/types';
-import { formatCOP, formatFullDate, formatTime12h } from '../../shared/utils/format';
+import {
+  formatCOP,
+  formatFullDate,
+  formatProperName,
+  formatTime12h,
+} from '../../shared/utils/format';
 import { AccountingModule } from '../accounting/AccountingModule';
 import { BarbersModule } from '../barbers/BarbersModule';
 import { ClientsModule } from '../clients/ClientsModule';
@@ -128,6 +134,14 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
   const [showManualModal, setShowManualModal] = useState(false);
   const [receiptModalApt, setReceiptModalApt] = useState<Appointment | null>(null);
   const [cancelModalApt, setCancelModalApt] = useState<Appointment | null>(null);
+  const [rescheduleModalApt, setRescheduleModalApt] = useState<Appointment | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState(today);
+  const [rescheduleBarberId, setRescheduleBarberId] = useState('');
+  const [rescheduleTime, setRescheduleTime] = useState('');
+  const [rescheduleAvail, setRescheduleAvail] = useState<DayAvailability | null>(null);
+  const [rescheduleLoading, setRescheduleLoading] = useState(false);
+  const [rescheduleSaving, setRescheduleSaving] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState('');
 
   const notificationScope = isBarberRole ? lockedBarberId : 'all';
   const barberAlerts = useBarberNotifications(
@@ -238,6 +252,67 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     loadDayData();
   };
 
+  useEffect(() => {
+    if (!rescheduleModalApt) return;
+    let cancelled = false;
+    setRescheduleLoading(true);
+    setRescheduleError('');
+    bookingService
+      .getDayAvailability(rescheduleDate, rescheduleModalApt.serviceId, rescheduleBarberId)
+      .then((avail) => {
+        if (!cancelled) setRescheduleAvail(avail);
+      })
+      .catch(() => {
+        if (!cancelled) setRescheduleAvail(null);
+      })
+      .finally(() => {
+        if (!cancelled) setRescheduleLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rescheduleModalApt, rescheduleDate, rescheduleBarberId, bookingService]);
+
+  const openRescheduleModal = (apt: Appointment) => {
+    setRescheduleModalApt(apt);
+    setRescheduleDate(apt.date >= today ? apt.date : today);
+    setRescheduleBarberId(lockedBarberId || apt.barberId);
+    setRescheduleTime('');
+    setRescheduleAvail(null);
+    setRescheduleError('');
+  };
+
+  const handleConfirmReschedule = async () => {
+    if (!rescheduleModalApt || !rescheduleDate || !rescheduleTime) return;
+    setRescheduleSaving(true);
+    setRescheduleError('');
+    try {
+      await bookingService.rescheduleBooking(rescheduleModalApt.id, {
+        date: rescheduleDate,
+        time: rescheduleTime,
+        barberId: rescheduleBarberId || rescheduleModalApt.barberId,
+      });
+      const movedCode = rescheduleModalApt.code;
+      const movedDate = rescheduleDate;
+      const movedTime = rescheduleTime;
+      setRescheduleModalApt(null);
+      if (movedDate !== selectedDate) {
+        setSelectedDate(movedDate);
+      } else {
+        await loadDayData();
+      }
+      showToast(
+        `Cita ${movedCode} reprogramada para ${formatFullDate(movedDate)} a las ${formatTime12h(
+          movedTime
+        )} (pago y comprobante conservados)`
+      );
+    } catch (e: unknown) {
+      setRescheduleError((e as Error).message || 'No se pudo reprogramar la cita.');
+    } finally {
+      setRescheduleSaving(false);
+    }
+  };
+
   const handleCreateManual = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualForm.clientName || !manualForm.time) return;
@@ -249,7 +324,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
           serviceId: manualForm.serviceId || services[0]?.id,
           barberId: lockedBarberId || manualForm.barberId,
           clientDocument: manualForm.clientDocument.trim() || undefined,
-          clientName: manualForm.clientName,
+          clientName: formatProperName(manualForm.clientName),
           clientPhone: manualForm.clientPhone || 'Presencial',
           notes: manualForm.notes || 'Cita manual',
           depositPaid: manualForm.markPaid,
@@ -713,6 +788,16 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                           En atención
                         </button>
                       )}
+                      {apt.status !== 'completed' && apt.status !== 'in_progress' && (
+                        <button
+                          type="button"
+                          onClick={() => openRescheduleModal(apt)}
+                          className="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-600 dark:text-indigo-400 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <CalendarClock className="w-3.5 h-3.5" />
+                          Reprogramar
+                        </button>
+                      )}
                       {apt.status !== 'completed' && (
                         <button
                           type="button"
@@ -1035,6 +1120,153 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         </div>
       )}
 
+      {/* RESCHEDULE MODAL */}
+      {rescheduleModalApt && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="font-extrabold text-zinc-900 dark:text-white inline-flex items-center gap-1.5">
+                  <CalendarClock className="w-4 h-4 text-indigo-500 shrink-0" />
+                  Reprogramar cita
+                </h3>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                  {rescheduleModalApt.code} · {rescheduleModalApt.clientName} ·{' '}
+                  {rescheduleModalApt.serviceName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRescheduleModalApt(null)}
+                className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 space-y-0.5">
+              <p className="font-bold">Se conserva el pago y el comprobante de la cita</p>
+              <p className="text-[11px] opacity-90">
+                {rescheduleModalApt.depositAmount > 0
+                  ? rescheduleModalApt.remainingAmount === 0
+                    ? `Pago total (100%): ${formatCOP(rescheduleModalApt.depositAmount)} (${
+                        rescheduleModalApt.depositPaid ? 'verificado' : 'pendiente de verificar'
+                      })`
+                    : `Abono: ${formatCOP(rescheduleModalApt.depositAmount)} (${
+                        rescheduleModalApt.depositPaid ? 'verificado' : 'pendiente de verificar'
+                      }) · Saldo: ${formatCOP(rescheduleModalApt.remainingAmount)}`
+                  : `Total del servicio: ${formatCOP(rescheduleModalApt.price)}`}
+                {rescheduleModalApt.paymentReceiptUrl ? ' · Comprobante adjunto intacto.' : ''}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1">
+                  Nueva fecha
+                </label>
+                <input
+                  type="date"
+                  min={today}
+                  value={rescheduleDate}
+                  onChange={(e) => {
+                    setRescheduleDate(e.target.value);
+                    setRescheduleTime('');
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1">
+                  Barbero
+                </label>
+                <select
+                  value={rescheduleBarberId}
+                  disabled={isBarberRole}
+                  onChange={(e) => {
+                    setRescheduleBarberId(e.target.value);
+                    setRescheduleTime('');
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl disabled:opacity-60"
+                >
+                  {barbers
+                    .filter((b) => b.active !== false || b.id === rescheduleModalApt.barberId)
+                    .map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                Horarios disponibles ({formatFullDate(rescheduleDate)})
+              </label>
+              {rescheduleLoading ? (
+                <p className="text-xs text-zinc-500 py-4 text-center">
+                  Consultando cupos disponibles...
+                </p>
+              ) : rescheduleAvail?.isClosedDay ? (
+                <p className="text-xs text-rose-500 py-3 text-center">
+                  La barbería está cerrada en esa fecha.
+                </p>
+              ) : (rescheduleAvail?.slots || []).filter((s) => s.status === 'available').length ===
+                0 ? (
+                <p className="text-xs text-zinc-500 py-3 text-center">
+                  No hay horarios disponibles ese día con este barbero.
+                </p>
+              ) : (
+                <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-0.5">
+                  {(rescheduleAvail?.slots || [])
+                    .filter((s) => s.status === 'available')
+                    .map((slot) => {
+                      const active = rescheduleTime === slot.time;
+                      return (
+                        <button
+                          key={slot.time}
+                          type="button"
+                          onClick={() => setRescheduleTime(slot.time)}
+                          className={`py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow'
+                              : 'bg-zinc-50 dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:border-indigo-500'
+                          }`}
+                        >
+                          {slot.label}
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+
+            {rescheduleError && (
+              <p className="text-xs text-rose-500 font-semibold">{rescheduleError}</p>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setRescheduleModalApt(null)}
+                className="flex-1 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 text-xs font-bold cursor-pointer"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                disabled={!rescheduleTime || rescheduleSaving}
+                onClick={handleConfirmReschedule}
+                className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+              >
+                {rescheduleSaving ? 'Guardando...' : 'Confirmar reprogramación'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MANUAL APPOINTMENT MODAL */}
       {showManualModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1055,8 +1287,14 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
             <input
               type="text"
               required
+              autoCapitalize="words"
               value={manualForm.clientName}
-              onChange={(e) => setManualForm({ ...manualForm, clientName: e.target.value })}
+              onChange={(e) =>
+                setManualForm({ ...manualForm, clientName: formatProperName(e.target.value, true) })
+              }
+              onBlur={(e) =>
+                setManualForm({ ...manualForm, clientName: formatProperName(e.target.value) })
+              }
               placeholder="Nombre del cliente"
               className="w-full px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
             />
