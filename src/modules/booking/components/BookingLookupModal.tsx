@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MessageCircle, X } from 'lucide-react';
+import { Home, MapPin, MessageCircle, X } from 'lucide-react';
 import { useAppServices } from '../../../context/AppServicesContext';
 import {
   APPOINTMENT_STATUS_META,
@@ -7,7 +7,7 @@ import {
   type Appointment,
   type BusinessConfig,
 } from '../../../domain/entities/types';
-import { formatFullDate, formatTime12h } from '../../../shared/utils/format';
+import { formatCOP, formatFullDate, formatTime12h } from '../../../shared/utils/format';
 
 interface Props {
   business: BusinessConfig;
@@ -94,14 +94,37 @@ export function BookingLookupModal({ business, onClose }: Props) {
                     key={apt.id}
                     className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-xs flex flex-wrap items-center justify-between gap-2 bg-zinc-50 dark:bg-zinc-950/60"
                   >
-                    <div>
-                      <div className="font-bold text-zinc-900 dark:text-zinc-100">
-                        {apt.serviceName}{' '}
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-zinc-900 dark:text-zinc-100 flex flex-wrap items-center gap-1.5">
+                        <span>{apt.serviceName}</span>
                         <span className="font-mono text-zinc-400">({apt.code})</span>
+                        {apt.serviceType === 'home' && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                            <Home className="w-2.5 h-2.5" />
+                            A domicilio
+                          </span>
+                        )}
                       </div>
                       <div className="text-zinc-600 dark:text-zinc-400 capitalize mt-0.5">
-                        {formatFullDate(apt.date)} · {formatTime12h(apt.time)} · {apt.barberName}
+                        {formatFullDate(apt.date)} · {formatTime12h(apt.time)} · {apt.barberName} ·{' '}
+                        <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                          {formatCOP(apt.price)}
+                        </span>
                       </div>
+                      {apt.serviceType === 'home' && apt.homeAddress && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-sky-700 dark:text-sky-300">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span className="break-words">{apt.homeAddress}</span>
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(apt.homeAddress)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline font-bold"
+                          >
+                            Ver mapa
+                          </a>
+                        </div>
+                      )}
                       <div className="mt-1">
                         <span className={`px-2 py-0.5 rounded-full font-semibold ${meta.badgeClass}`}>
                           {meta.label}

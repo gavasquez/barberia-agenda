@@ -12,6 +12,7 @@ import {
   type PersistedStore,
   type ServiceCategory,
   type ServiceItem,
+  type ServiceModality,
 } from '../../domain/entities/types';
 import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
 import {
@@ -244,25 +245,38 @@ export class LocalStorageRepository implements IBarberRepository {
   async getDayAvailability(
     date: string,
     serviceId?: string,
-    barberId = 'any'
+    barberId = 'any',
+    serviceType: ServiceModality = 'in_shop'
   ): Promise<DayAvailability> {
     const data = this.read();
     const service = data.services.find((s) => s.id === serviceId);
-    return computeAggregatedDaySlots(data, date, service ? service.duration : 30, barberId);
+    const isHome = serviceType === 'home';
+    const extraMins = isHome ? Math.max(0, Number(data.business.homeServiceExtraMinutes ?? 30)) : 0;
+    const duration = (service ? service.duration : 30) + extraMins;
+    const filteredData = isHome
+      ? { ...data, barbers: data.barbers.filter((b) => b.offersHomeService !== false) }
+      : data;
+    return computeAggregatedDaySlots(filteredData, date, duration, barberId);
   }
 
   async getDaysSummary(
     daysCount: number,
     serviceId?: string,
-    barberId = 'any'
+    barberId = 'any',
+    serviceType: ServiceModality = 'in_shop'
   ): Promise<DaySummary[]> {
     const data = this.read();
     const service = data.services.find((s) => s.id === serviceId);
-    const duration = service ? service.duration : 30;
+    const isHome = serviceType === 'home';
+    const extraMins = isHome ? Math.max(0, Number(data.business.homeServiceExtraMinutes ?? 30)) : 0;
+    const duration = (service ? service.duration : 30) + extraMins;
+    const filteredData = isHome
+      ? { ...data, barbers: data.barbers.filter((b) => b.offersHomeService !== false) }
+      : data;
     const result: DaySummary[] = [];
     for (let i = 0; i < daysCount; i++) {
       const dateStr = getBogotaDateStr(i);
-      const info = computeAggregatedDaySlots(data, dateStr, duration, barberId);
+      const info = computeAggregatedDaySlots(filteredData, dateStr, duration, barberId);
       result.push({
         date: dateStr,
         isClosedDay: info.isClosedDay,
@@ -303,7 +317,25 @@ export class LocalStorageRepository implements IBarberRepository {
     const service = data.services.find((s) => s.id === input.serviceId);
     if (!service) throw new Error('Servicio no encontrado.');
 
-    const dayInfo = computeAggregatedDaySlots(data, input.date, service.duration, input.barberId);
+    const isHome = input.serviceType === 'home';
+    const homeAddress = isHome ? (input.homeAddress || '').trim() : '';
+    if (isHome && !homeAddress) {
+      throw new Error('La dirección es obligatoria para el servicio a domicilio.');
+    }
+    const homeFee = isHome ? Math.max(0, Number(data.business.homeServiceFee ?? 15000)) : 0;
+    const extraMins = isHome ? Math.max(0, Number(data.business.homeServiceExtraMinutes ?? 30)) : 0;
+    const effectiveDuration = service.duration + extraMins;
+    const totalPrice = service.price + homeFee;
+    const filteredData = isHome
+      ? { ...data, barbers: data.barbers.filter((b) => b.offersHomeService !== false) }
+      : data;
+
+    const dayInfo = computeAggregatedDaySlots(
+      filteredData,
+      input.date,
+      effectiveDuration,
+      input.barberId
+    );
     const slot = dayInfo.slots.find((s) => s.time === input.time);
     if (!slot || slot.status !== 'available') {
       throw new Error('Ese horario ya no está disponible. Por favor elige otro.');
@@ -311,10 +343,12 @@ export class LocalStorageRepository implements IBarberRepository {
 
     const assignedBarberId =
       input.barberId === 'any'
-        ? slot.availableBarberIds?.[0] || data.barbers.find((b) => b.active !== false)?.id || ''
+        ? slot.availableBarberIds?.[0] ||
+          filteredData.barbers.find((b) => b.active !== false)?.id ||
+          ''
         : input.barberId;
     const barber = data.barbers.find((b) => b.id === assignedBarberId);
-    const deposit = calculateDepositRule(service.price, data.business);
+    const deposit = calculateDepositRule(totalPrice, data.business);
 
     const apt: Appointment = {
       id: `apt-${Date.now()}`,
@@ -325,13 +359,16 @@ export class LocalStorageRepository implements IBarberRepository {
       barberName: barber?.name || 'Barbero asignado',
       serviceId: service.id,
       serviceName: service.name,
-      duration: service.duration,
-      price: service.price,
+      duration: effectiveDuration,
+      price: totalPrice,
+      serviceType: isHome ? 'home' : 'in_shop',
+      homeAddress,
+      homeFee,
       depositRequired: deposit.required,
       depositPercentage:
         deposit.required && input.paymentMode === 'full' ? 100 : deposit.percentage,
       depositAmount:
-        deposit.required && input.paymentMode === 'full' ? service.price : deposit.depositAmount,
+        deposit.required && input.paymentMode === 'full' ? totalPrice : deposit.depositAmount,
       remainingAmount:
         deposit.required && input.paymentMode === 'full' ? 0 : deposit.remainingAmount,
       depositPaid: Boolean(input.depositPaid),

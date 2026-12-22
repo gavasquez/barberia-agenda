@@ -502,11 +502,13 @@ app.get(
   wrap(async (req, res) => {
     const socketId = String(req.headers['x-socket-id'] || '');
     const date = req.query.date || getBogotaDateStr(0);
+    const serviceType = req.query.serviceType === 'home' ? 'home' : 'in_shop';
     const result = await repo.getDayAvailability(
       date,
       req.query.serviceId,
       req.query.barberId || 'any',
-      getExtraBlockedFromHolds(socketId)
+      getExtraBlockedFromHolds(socketId),
+      serviceType
     );
     res.json(result);
   })
@@ -517,11 +519,13 @@ app.get(
   wrap(async (req, res) => {
     const socketId = String(req.headers['x-socket-id'] || '');
     const daysCount = Math.min(Number(req.query.days) || 14, 30);
+    const serviceType = req.query.serviceType === 'home' ? 'home' : 'in_shop';
     const days = await repo.getDaysSummary(
       daysCount,
       req.query.serviceId,
       req.query.barberId || 'any',
-      getExtraBlockedFromHolds(socketId)
+      getExtraBlockedFromHolds(socketId),
+      serviceType
     );
     res.json({ days });
   })

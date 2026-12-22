@@ -10,6 +10,7 @@ import type {
   PaymentAccount,
   ServiceCategory,
   ServiceItem,
+  ServiceModality,
 } from '../entities/types';
 
 /**
@@ -36,8 +37,18 @@ export interface IBarberRepository {
   updateServiceCategory(id: string, patch: Partial<ServiceCategory>): Promise<ServiceCategory>;
   deleteServiceCategory(id: string): Promise<void>;
 
-  getDayAvailability(date: string, serviceId?: string, barberId?: string): Promise<DayAvailability>;
-  getDaysSummary(days: number, serviceId?: string, barberId?: string): Promise<DaySummary[]>;
+  getDayAvailability(
+    date: string,
+    serviceId?: string,
+    barberId?: string,
+    serviceType?: ServiceModality
+  ): Promise<DayAvailability>;
+  getDaysSummary(
+    days: number,
+    serviceId?: string,
+    barberId?: string,
+    serviceType?: ServiceModality
+  ): Promise<DaySummary[]>;
 
   getAppointments(filters?: {
     date?: string;

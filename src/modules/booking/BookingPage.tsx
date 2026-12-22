@@ -9,15 +9,18 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Home,
   IdCard,
   Image as ImageIcon,
   Loader2,
   Mail,
+  MapPin,
   MessageCircle,
   Phone,
   Scissors,
   ShieldCheck,
   Sparkles,
+  Store,
   Upload,
   User,
   Wallet,
@@ -32,6 +35,7 @@ import type {
   DaySummary,
   PaymentAccount,
   ServiceItem,
+  ServiceModality,
 } from '../../domain/entities/types';
 import { BarberAvatar } from '../../shared/components/BarberAvatar';
 import {
@@ -96,6 +100,8 @@ export function BookingPage({ config, onBookingCreated }: Props) {
   const [step, setStep] = useState(1);
   const [categoryFilter, setCategoryFilter] = useState('Todos');
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
+  const [serviceType, setServiceType] = useState<ServiceModality>('in_shop');
+  const [homeAddress, setHomeAddress] = useState('');
   const [selectedBarberId, setSelectedBarberId] = useState<string>('any');
   const [days, setDays] = useState<DaySummary[]>([]);
   const [selectedDate, setSelectedDate] = useState(today);
@@ -130,12 +136,17 @@ export function BookingPage({ config, onBookingCreated }: Props) {
   }, [activeAccounts, selectedAccountId]);
 
   const loadAvailability = useCallback(
-    async (date: string, serviceId: string, barberId: string) => {
+    async (
+      date: string,
+      serviceId: string,
+      barberId: string,
+      modality: ServiceModality = 'in_shop'
+    ) => {
       setLoadingSlots(true);
       try {
         const [daysList, dayInfo] = await Promise.all([
-          bookingService.getDaysSummary(14, serviceId, barberId),
-          bookingService.getDayAvailability(date, serviceId, barberId),
+          bookingService.getDaysSummary(14, serviceId, barberId, modality),
+          bookingService.getDayAvailability(date, serviceId, barberId, modality),
         ]);
         setDays(daysList);
         setDayAvailability(dayInfo);
@@ -150,17 +161,25 @@ export function BookingPage({ config, onBookingCreated }: Props) {
 
   useEffect(() => {
     if (selectedService && step >= 3 && step < 6) {
-      loadAvailability(selectedDate, selectedService.id, selectedBarberId);
+      loadAvailability(selectedDate, selectedService.id, selectedBarberId, serviceType);
     }
-  }, [selectedService, selectedBarberId, selectedDate, step, loadAvailability]);
+  }, [selectedService, selectedBarberId, selectedDate, serviceType, step, loadAvailability]);
 
   // Real-time Socket.IO subscription: refresh availability immediately when another client books/cancels/holds
   useEffect(() => {
     if (!selectedService || step < 3 || step >= 6) return;
     return realtimeClient.onAvailabilityUpdate(() => {
-      loadAvailability(selectedDate, selectedService.id, selectedBarberId);
+      loadAvailability(selectedDate, selectedService.id, selectedBarberId, serviceType);
     });
-  }, [realtimeClient, selectedService, selectedDate, selectedBarberId, step, loadAvailability]);
+  }, [
+    realtimeClient,
+    selectedService,
+    selectedDate,
+    selectedBarberId,
+    serviceType,
+    step,
+    loadAvailability,
+  ]);
 
   // Temporary slot hold while client completes Steps 4-5 (details / pre-confirmation)
   useEffect(() => {
@@ -201,12 +220,34 @@ export function BookingPage({ config, onBookingCreated }: Props) {
       ? activeServices
       : activeServices.filter((s) => (s.category || 'Cortes') === categoryFilter);
 
-  const selectedBarberObj =
-    selectedBarberId === 'any' ? null : activeBarbers.find((b) => b.id === selectedBarberId);
+  const homeBarbers = activeBarbers.filter((b) => b.offersHomeService !== false);
+  const homeServiceEnabled = business.homeServiceEnabled !== false && homeBarbers.length > 0;
+  const homeServiceFee = Math.max(0, Number(business.homeServiceFee ?? 15000));
+  const homeServiceExtraMinutes = Math.max(0, Number(business.homeServiceExtraMinutes ?? 30));
+  const isHomeService = serviceType === 'home' && homeServiceEnabled;
+  const eligibleBarbers = isHomeService ? homeBarbers : activeBarbers;
 
+  const selectedBarberObj =
+    selectedBarberId === 'any' ? null : eligibleBarbers.find((b) => b.id === selectedBarberId);
+
+  const appliedHomeFee = isHomeService ? homeServiceFee : 0;
+  const effectivePrice = selectedService ? selectedService.price + appliedHomeFee : 0;
   const depositCalc = selectedService
-    ? paymentGateway.calculateDeposit(selectedService.price, business)
+    ? paymentGateway.calculateDeposit(effectivePrice, business)
     : null;
+
+  const handleSelectModality = (next: ServiceModality) => {
+    setServiceType(next);
+    setSelectedTime(null);
+    setError('');
+    if (
+      next === 'home' &&
+      selectedBarberId !== 'any' &&
+      !homeBarbers.some((b) => b.id === selectedBarberId)
+    ) {
+      setSelectedBarberId('any');
+    }
+  };
 
   const handleSelectService = (srv: ServiceItem) => {
     setSelectedService(srv);
@@ -247,6 +288,9 @@ export function BookingPage({ config, onBookingCreated }: Props) {
           if (res.name) setClientName(res.name);
           if (res.phone) setClientPhone(res.phone);
           if (res.email) setClientEmail(res.email);
+          if (res.address) {
+            setHomeAddress((prev) => (prev.trim() ? prev : res.address || ''));
+          }
           if (res.preferredStyle) {
             setNotes((prev) => (prev.trim() ? prev : res.preferredStyle || ''));
           }
@@ -271,6 +315,10 @@ export function BookingPage({ config, onBookingCreated }: Props) {
     }
     if (!clientName.trim() || !clientPhone.trim()) {
       setError('Ingresa tu nombre y número de WhatsApp.');
+      return;
+    }
+    if (isHomeService && !homeAddress.trim()) {
+      setError('Ingresa la dirección completa y barrio/referencia para el domicilio.');
       return;
     }
     if (depositEnabled) {
@@ -326,6 +374,8 @@ export function BookingPage({ config, onBookingCreated }: Props) {
           paymentAccountLabel: chosenAcc ? chosenAcc.bankName : '',
           paymentReceiptUrl,
           paymentMode: depositEnabled ? paymentMode : undefined,
+          serviceType: isHomeService ? 'home' : 'in_shop',
+          homeAddress: isHomeService ? homeAddress.trim() : '',
         },
         business
       );
@@ -336,7 +386,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
       onBookingCreated();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo completar la reserva.');
-      loadAvailability(selectedDate, selectedService.id, selectedBarberId);
+      loadAvailability(selectedDate, selectedService.id, selectedBarberId, serviceType);
     } finally {
       setSubmitting(false);
     }
@@ -351,6 +401,8 @@ export function BookingPage({ config, onBookingCreated }: Props) {
   const resetBooking = () => {
     setStep(1);
     setSelectedService(null);
+    setServiceType('in_shop');
+    setHomeAddress('');
     setSelectedBarberId('any');
     setSelectedTime(null);
     setClientDocumentType('CC');
@@ -600,12 +652,12 @@ export function BookingPage({ config, onBookingCreated }: Props) {
               </div>
             )}
 
-            {/* STEP 2: BARBER */}
+            {/* STEP 2: MODALITY & BARBER */}
             {step === 2 && selectedService && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xl font-extrabold text-zinc-900 dark:text-white">
-                    2. Elige tu barbero
+                    2. {homeServiceEnabled ? 'Modalidad y barbero' : 'Elige tu barbero'}
                   </h2>
                   <button
                     type="button"
@@ -616,6 +668,67 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                     Cambiar servicio
                   </button>
                 </div>
+
+                {homeServiceEnabled && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
+                      ¿Dónde deseas recibir el servicio?
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectModality('in_shop')}
+                        className={`text-left rounded-2xl p-3.5 border transition flex items-center gap-3 cursor-pointer ${
+                          !isHomeService
+                            ? 'bg-amber-500/10 border-amber-500 ring-2 ring-amber-500/20'
+                            : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-amber-500/60'
+                        }`}
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 flex items-center justify-center shrink-0">
+                          <Store className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-sm text-zinc-900 dark:text-white">
+                            En barbería
+                          </div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            Sin recargo · {formatCOP(selectedService.price)}
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSelectModality('home')}
+                        className={`text-left rounded-2xl p-3.5 border transition flex items-center gap-3 cursor-pointer ${
+                          isHomeService
+                            ? 'bg-sky-500/10 border-sky-500 ring-2 ring-sky-500/20'
+                            : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:border-sky-500/60'
+                        }`}
+                      >
+                        <div className="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+                          <Home className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-extrabold text-sm text-zinc-900 dark:text-white flex items-center gap-1.5">
+                            A domicilio
+                            {homeServiceFee > 0 && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                                +{formatCOP(homeServiceFee)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            Total {formatCOP(selectedService.price + homeServiceFee)}
+                            {homeServiceExtraMinutes > 0
+                              ? ` · +${homeServiceExtraMinutes} min traslado`
+                              : ''}
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid sm:grid-cols-2 gap-3">
                   <button
@@ -635,12 +748,14 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                         Cualquier barbero disponible
                       </div>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        Más horarios libres — asignamos el primero disponible.
+                        {isHomeService
+                          ? 'Asignamos el primer barbero disponible a domicilio.'
+                          : 'Más horarios libres — asignamos el primero disponible.'}
                       </p>
                     </div>
                   </button>
 
-                  {activeBarbers.map((barber) => (
+                  {eligibleBarbers.map((barber) => (
                     <button
                       key={barber.id}
                       type="button"
@@ -961,6 +1076,29 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                       </div>
                     </div>
                   </div>
+
+                  {isHomeService && (
+                    <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-2">
+                      <label className="block text-xs font-bold text-sky-700 dark:text-sky-300">
+                        Dirección completa y barrio / referencia (domicilio) *
+                      </label>
+                      <div className="relative">
+                        <MapPin className="w-4 h-4 text-sky-500 absolute left-3 top-3" />
+                        <input
+                          type="text"
+                          required
+                          value={homeAddress}
+                          onChange={(e) => setHomeAddress(e.target.value)}
+                          placeholder="Ej: Cra 15 # 42-18 Apto 302, Barrio Quirinal"
+                          className="w-full pl-9 pr-3 py-2.5 text-sm border border-sky-300 dark:border-sky-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500"
+                        />
+                      </div>
+                      <p className="text-[11px] text-sky-700/80 dark:text-sky-300/80">
+                        Incluye casa/apartamento y punto de referencia para que el barbero llegue sin
+                        demoras.
+                      </p>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
@@ -1333,6 +1471,20 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                     </span>
                   </div>
                   <div className="flex justify-between">
+                    <span className="text-zinc-500">Modalidad</span>
+                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                      {confirmedApt.serviceType === 'home' ? 'A domicilio' : 'En barbería'}
+                    </span>
+                  </div>
+                  {confirmedApt.serviceType === 'home' && confirmedApt.homeAddress && (
+                    <div className="flex justify-between gap-3">
+                      <span className="text-zinc-500 shrink-0">Dirección</span>
+                      <span className="font-semibold text-sky-700 dark:text-sky-300 text-right break-words">
+                        {confirmedApt.homeAddress}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
                     <span className="text-zinc-500">Barbero</span>
                     <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                       {confirmedApt.barberName}
@@ -1423,6 +1575,18 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
+                    <span className="text-zinc-500 dark:text-zinc-400">Modalidad</span>
+                    <span
+                      className={`font-bold text-right ${
+                        isHomeService
+                          ? 'text-sky-600 dark:text-sky-400'
+                          : 'text-zinc-900 dark:text-zinc-100'
+                      }`}
+                    >
+                      {isHomeService ? 'A domicilio' : 'En barbería'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
                     <span className="text-zinc-500 dark:text-zinc-400">Barbero</span>
                     <span className="font-bold text-zinc-900 dark:text-zinc-100 text-right">
                       {selectedBarberObj ? selectedBarberObj.name : 'Cualquiera disponible'}
@@ -1439,6 +1603,12 @@ export function BookingPage({ config, onBookingCreated }: Props) {
 
                   {depositCalc && (
                     <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-1.5">
+                      {isHomeService && appliedHomeFee > 0 && (
+                        <div className="flex justify-between text-[11px] text-sky-600 dark:text-sky-400">
+                          <span>Recargo a domicilio</span>
+                          <span className="font-bold">+{formatCOP(appliedHomeFee)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-sm">
                         <span className="text-zinc-600 dark:text-zinc-400 font-medium">Total</span>
                         <span className="font-extrabold text-zinc-900 dark:text-white">
@@ -1454,7 +1624,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                             </span>
                           </div>
                           <div className="flex justify-between text-[11px] text-zinc-500 px-1">
-                            <span>Pagas en barbería</span>
+                            <span>{isHomeService ? 'Saldo restante' : 'Pagas en barbería'}</span>
                             <span>{formatCOP(depositCalc.remainingAmount)}</span>
                           </div>
                         </>
@@ -1488,6 +1658,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
             <div className="min-w-0">
               <div className="text-xs font-extrabold text-zinc-900 dark:text-white truncate">
                 {selectedService.name}
+                {isHomeService ? ' · Domicilio' : ''}
                 {selectedTime ? ` · ${formatTime12h(selectedTime)}` : ''}
               </div>
               <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">

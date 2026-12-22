@@ -82,6 +82,7 @@ export class JsonBackendRepository {
       avatarColor: input.avatarColor || '#d97706',
       photoUrl: (input.photoUrl || '').trim(),
       whatsapp: (input.whatsapp || '').trim(),
+      offersHomeService: input.offersHomeService !== false,
       active: true,
     };
     data.barbers.push(barber);
@@ -230,21 +231,47 @@ export class JsonBackendRepository {
     return { ...data, blockedSlots: merged };
   }
 
-  async getDayAvailability(date, serviceId, barberId = 'any', extraBlockedSlots = {}) {
+  async getDayAvailability(
+    date,
+    serviceId,
+    barberId = 'any',
+    extraBlockedSlots = {},
+    serviceType = 'in_shop'
+  ) {
     const data = await this.getAvailabilitySnapshot(extraBlockedSlots);
     const service = data.services.find((s) => s.id === serviceId);
-    const duration = service ? service.duration : 30;
-    return computeDaySlots(data, date, duration, barberId);
+    const isHome = serviceType === 'home';
+    const extraMins = isHome
+      ? Math.max(0, Number(data.business?.homeServiceExtraMinutes ?? 30))
+      : 0;
+    const duration = (service ? service.duration : 30) + extraMins;
+    const scoped = isHome
+      ? { ...data, barbers: data.barbers.filter((b) => b.offersHomeService !== false) }
+      : data;
+    return computeDaySlots(scoped, date, duration, barberId);
   }
 
-  async getDaysSummary(daysCount, serviceId, barberId = 'any', extraBlockedSlots = {}) {
+  async getDaysSummary(
+    daysCount,
+    serviceId,
+    barberId = 'any',
+    extraBlockedSlots = {},
+    serviceType = 'in_shop'
+  ) {
     const data = await this.getAvailabilitySnapshot(extraBlockedSlots);
     const service = data.services.find((s) => s.id === serviceId);
-    const duration = service ? service.duration : 30;
+    const isHome = serviceType === 'home';
+    const extraMins = isHome
+      ? Math.max(0, Number(data.business?.homeServiceExtraMinutes ?? 30))
+      : 0;
+    const duration = (service ? service.duration : 30) + extraMins;
+    const scoped = isHome
+      ? { ...data, barbers: data.barbers.filter((b) => b.offersHomeService !== false) }
+      : data;
     const days = [];
     for (let i = 0; i < daysCount; i++) {
       const dateStr = getBogotaDateStr(i);
-      const info = computeDaySlots(data, dateStr, duration, barberId);
+      const info = computeDaySlots(scoped, dateStr, duration, barberId);
       days.push({
         date: dateStr,
         isClosedDay: info.isClosedDay,
@@ -282,8 +309,27 @@ export class JsonBackendRepository {
       throw err;
     }
 
+    const isHome = input.serviceType === 'home';
+    const cleanHomeAddress = isHome ? (input.homeAddress || '').trim() : '';
+    if (isHome && !cleanHomeAddress) {
+      const err = new Error('La dirección es obligatoria para el servicio a domicilio.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const homeFee = isHome
+      ? Math.max(0, Number(data.business?.homeServiceFee ?? 15000))
+      : 0;
+    const extraMins = isHome
+      ? Math.max(0, Number(data.business?.homeServiceExtraMinutes ?? 30))
+      : 0;
+    const effectiveDuration = service.duration + extraMins;
+    const totalPrice = service.price + homeFee;
+    const scopedData = isHome
+      ? { ...data, barbers: data.barbers.filter((b) => b.offersHomeService !== false) }
+      : data;
+
     const barberId = input.barberId || 'any';
-    const dayInfo = computeDaySlots(data, input.date, service.duration, barberId);
+    const dayInfo = computeDaySlots(scopedData, input.date, effectiveDuration, barberId);
     const slot = dayInfo.slots.find((s) => s.time === input.time);
     if (!slot || slot.status !== 'available') {
       const err = new Error('Ese horario ya no está disponible. Por favor elige otro.');
@@ -293,9 +339,10 @@ export class JsonBackendRepository {
 
     const assignedBarberId =
       barberId === 'any'
-        ? slot.availableBarberIds?.[0] || data.barbers.find((b) => b.active !== false)?.id
+        ? slot.availableBarberIds?.[0] ||
+          scopedData.barbers.find((b) => b.active !== false)?.id
         : barberId;
-    const barber = data.barbers.find((b) => b.id === assignedBarberId);
+    const barber = scopedData.barbers.find((b) => b.id === assignedBarberId);
 
     const depositEnabled =
       Boolean(data.business.depositEnabled) && Number(data.business.depositPercentage) > 0;
@@ -307,10 +354,10 @@ export class JsonBackendRepository {
       : 0;
     const depositAmount = depositEnabled
       ? isFullPayment
-        ? service.price
-        : Math.round((service.price * depositPct) / 100)
+        ? totalPrice
+        : Math.round((totalPrice * depositPct) / 100)
       : 0;
-    const remainingAmount = service.price - depositAmount;
+    const remainingAmount = totalPrice - depositAmount;
     const finalStatus = input.status || (depositEnabled ? 'pre_confirmed' : 'confirmed');
 
     const appointment = {
@@ -322,8 +369,11 @@ export class JsonBackendRepository {
       barberName: barber?.name || 'Barbero asignado',
       serviceId: service.id,
       serviceName: service.name,
-      duration: service.duration,
-      price: service.price,
+      duration: effectiveDuration,
+      price: totalPrice,
+      serviceType: isHome ? 'home' : 'in_shop',
+      homeAddress: cleanHomeAddress,
+      homeFee,
       depositRequired: depositEnabled,
       depositPercentage: depositPct,
       depositAmount,

@@ -9,9 +9,11 @@ import {
   ChevronRight,
   CreditCard,
   FileSpreadsheet,
+  Home,
   Image as ImageIcon,
   Lock,
   LogOut,
+  MapPin,
   MessageCircle,
   Plus,
   RefreshCw,
@@ -157,6 +159,8 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     barberId: lockedBarberId || barbers[0]?.id || 'any',
     time: '',
     notes: '',
+    serviceType: 'in_shop' as 'in_shop' | 'home',
+    homeAddress: '',
     markPaid: true,
   });
 
@@ -258,7 +262,12 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     setRescheduleLoading(true);
     setRescheduleError('');
     bookingService
-      .getDayAvailability(rescheduleDate, rescheduleModalApt.serviceId, rescheduleBarberId)
+      .getDayAvailability(
+        rescheduleDate,
+        rescheduleModalApt.serviceId,
+        rescheduleBarberId,
+        rescheduleModalApt.serviceType === 'home' ? 'home' : 'in_shop'
+      )
       .then((avail) => {
         if (!cancelled) setRescheduleAvail(avail);
       })
@@ -327,6 +336,9 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
           clientName: formatProperName(manualForm.clientName),
           clientPhone: manualForm.clientPhone || 'Presencial',
           notes: manualForm.notes || 'Cita manual',
+          serviceType: manualForm.serviceType,
+          homeAddress:
+            manualForm.serviceType === 'home' ? manualForm.homeAddress.trim() : '',
           depositPaid: manualForm.markPaid,
         },
         business
@@ -339,6 +351,8 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         clientPhone: '',
         time: '',
         notes: '',
+        serviceType: 'in_shop',
+        homeAddress: '',
       });
       showToast('Cita manual agendada');
       loadDayData();
@@ -706,11 +720,34 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                             ? 'Pre-confirmada · Pend. pago'
                             : statusMeta.label}
                         </span>
+                        {apt.serviceType === 'home' && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                            <Home className="w-2.5 h-2.5" />
+                            A domicilio
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-                        {apt.serviceName} · <strong>{formatCOP(apt.price)}</strong> ·{' '}
-                        {apt.barberName} · {apt.clientPhone}
+                        {apt.serviceName} · <strong>{formatCOP(apt.price)}</strong>
+                        {apt.serviceType === 'home' && Number(apt.homeFee || 0) > 0
+                          ? ` (incl. ${formatCOP(Number(apt.homeFee))} dom.)`
+                          : ''}{' '}
+                        · {apt.barberName} · {apt.clientPhone}
                       </div>
+                      {apt.serviceType === 'home' && apt.homeAddress && (
+                        <div className="text-[11px] text-sky-700 dark:text-sky-300 mt-1 flex flex-wrap items-center gap-1.5">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span className="break-words">{apt.homeAddress}</span>
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(apt.homeAddress)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-2 py-0.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 font-bold text-sky-700 dark:text-sky-300"
+                          >
+                            Google Maps
+                          </a>
+                        </div>
+                      )}
                       {apt.depositRequired && (
                         <div className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5 flex flex-wrap items-center gap-1.5">
                           {apt.remainingAmount === 0 ? (
@@ -1381,6 +1418,46 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                   </option>
                 ))}
             </select>
+            {business.homeServiceEnabled !== false && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setManualForm({ ...manualForm, serviceType: 'in_shop', homeAddress: '' })
+                    }
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border cursor-pointer ${
+                      manualForm.serviceType === 'in_shop'
+                        ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300'
+                        : 'border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    En barbería
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setManualForm({ ...manualForm, serviceType: 'home' })}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border cursor-pointer ${
+                      manualForm.serviceType === 'home'
+                        ? 'bg-sky-500/15 border-sky-500 text-sky-700 dark:text-sky-300'
+                        : 'border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    A domicilio (+{formatCOP(Number(business.homeServiceFee ?? 15000))})
+                  </button>
+                </div>
+                {manualForm.serviceType === 'home' && (
+                  <input
+                    type="text"
+                    required
+                    value={manualForm.homeAddress}
+                    onChange={(e) => setManualForm({ ...manualForm, homeAddress: e.target.value })}
+                    placeholder="Dirección completa y barrio / referencia *"
+                    className="w-full px-3 py-2 text-sm border border-sky-300 dark:border-sky-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
+                  />
+                )}
+              </div>
+            )}
             <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer">
               <input
                 type="checkbox"

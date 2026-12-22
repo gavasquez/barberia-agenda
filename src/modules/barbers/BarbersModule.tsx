@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Camera, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react';
+import { Camera, Home, Pencil, Plus, Save, Trash2, Upload, X } from 'lucide-react';
 import { useAppServices } from '../../context/AppServicesContext';
 import type { Barber } from '../../domain/entities/types';
 import { BarberAvatar } from '../../shared/components/BarberAvatar';
@@ -44,6 +44,7 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
     bio: '',
     photoUrl: '',
     avatarColor: '#d97706',
+    offersHomeService: true,
   });
 
   const [editing, setEditing] = useState<{
@@ -54,6 +55,7 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
     bio: string;
     photoUrl: string;
     avatarColor: string;
+    offersHomeService: boolean;
     active: boolean;
   } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -67,6 +69,7 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
       bio: b.bio || '',
       photoUrl: b.photoUrl || '',
       avatarColor: b.avatarColor || '#d97706',
+      offersHomeService: b.offersHomeService !== false,
       active: b.active !== false,
     });
   };
@@ -96,6 +99,7 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
         bio: editing.bio.trim(),
         photoUrl: editing.photoUrl.trim(),
         avatarColor: editing.avatarColor,
+        offersHomeService: editing.offersHomeService,
         active: editing.active,
       });
       await onChanged();
@@ -148,10 +152,26 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
       whatsapp: form.whatsapp.trim(),
       photoUrl: form.photoUrl.trim(),
       avatarColor: form.avatarColor,
+      offersHomeService: form.offersHomeService,
     });
-    setForm({ name: '', role: 'Barbero', whatsapp: '', bio: '', photoUrl: '', avatarColor: '#d97706' });
+    setForm({
+      name: '',
+      role: 'Barbero',
+      whatsapp: '',
+      bio: '',
+      photoUrl: '',
+      avatarColor: '#d97706',
+      offersHomeService: true,
+    });
     await onChanged();
     onNotify('Barbero agregado');
+  };
+
+  const handleToggleHome = async (b: Barber) => {
+    const next = b.offersHomeService === false;
+    await configService.updateBarber(b.id, { offersHomeService: next });
+    await onChanged();
+    onNotify(next ? `${b.name} ahora atiende a domicilio` : `${b.name}: solo en barbería`);
   };
 
   const handleToggle = async (b: Barber) => {
@@ -215,6 +235,20 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
                   {b.whatsapp && (
                     <div className="text-[11px] text-zinc-500 mt-0.5">WhatsApp: {b.whatsapp}</div>
                   )}
+                  <div className="mt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleHome(b)}
+                      className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
+                        b.offersHomeService !== false
+                          ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                          : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'
+                      }`}
+                    >
+                      <Home className="w-2.5 h-2.5" />
+                      {b.offersHomeService !== false ? 'Atiende a domicilio' : 'Solo en barbería'}
+                    </button>
+                  </div>
                   {b.bio && <p className="text-xs text-zinc-500 mt-0.5">{b.bio}</p>}
                 </div>
               </div>
@@ -330,6 +364,15 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
               placeholder="Descripción breve"
               className="flex-1 min-w-[200px] px-3 py-2 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
             />
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer px-2 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/70">
+              <input
+                type="checkbox"
+                checked={form.offersHomeService}
+                onChange={(e) => setForm({ ...form, offersHomeService: e.target.checked })}
+                className="accent-amber-500"
+              />
+              A domicilio
+            </label>
             <input
               type="color"
               value={form.avatarColor}
@@ -471,24 +514,37 @@ export function BarbersModule({ barbers, onChanged, onNotify }: Props) {
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex flex-col gap-2 pt-1">
                 <label className="flex items-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={editing.active}
-                    onChange={(e) => setEditing({ ...editing, active: e.target.checked })}
-                    className="accent-amber-500"
+                    checked={editing.offersHomeService}
+                    onChange={(e) =>
+                      setEditing({ ...editing, offersHomeService: e.target.checked })
+                    }
+                    className="accent-sky-500"
                   />
-                  Barbero activo para recibir citas
+                  Atiende servicio a domicilio
                 </label>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] text-zinc-500">Color</span>
-                  <input
-                    type="color"
-                    value={editing.avatarColor}
-                    onChange={(e) => setEditing({ ...editing, avatarColor: e.target.value })}
-                    className="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer"
-                  />
+                <div className="flex items-center justify-between gap-3">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editing.active}
+                      onChange={(e) => setEditing({ ...editing, active: e.target.checked })}
+                      className="accent-amber-500"
+                    />
+                    Barbero activo para recibir citas
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-zinc-500">Color</span>
+                    <input
+                      type="color"
+                      value={editing.avatarColor}
+                      onChange={(e) => setEditing({ ...editing, avatarColor: e.target.value })}
+                      className="w-8 h-8 rounded-lg border border-zinc-300 dark:border-zinc-700 cursor-pointer"
+                    />
+                  </div>
                 </div>
               </div>
             </div>

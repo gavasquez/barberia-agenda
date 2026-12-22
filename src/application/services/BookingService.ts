@@ -8,6 +8,7 @@ import {
   type CreateAppointmentInput,
   type DayAvailability,
   type DaySummary,
+  type ServiceModality,
 } from '../../domain/entities/types';
 import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
 import type { EventBus } from '../events/EventBus';
@@ -18,12 +19,22 @@ export class BookingService {
     private readonly eventBus: EventBus
   ) {}
 
-  getDayAvailability(date: string, serviceId?: string, barberId = 'any'): Promise<DayAvailability> {
-    return this.repo.getDayAvailability(date, serviceId, barberId);
+  getDayAvailability(
+    date: string,
+    serviceId?: string,
+    barberId = 'any',
+    serviceType: ServiceModality = 'in_shop'
+  ): Promise<DayAvailability> {
+    return this.repo.getDayAvailability(date, serviceId, barberId, serviceType);
   }
 
-  getDaysSummary(days = 14, serviceId?: string, barberId = 'any'): Promise<DaySummary[]> {
-    return this.repo.getDaysSummary(days, serviceId, barberId);
+  getDaysSummary(
+    days = 14,
+    serviceId?: string,
+    barberId = 'any',
+    serviceType: ServiceModality = 'in_shop'
+  ): Promise<DaySummary[]> {
+    return this.repo.getDaysSummary(days, serviceId, barberId, serviceType);
   }
 
   listAppointments(filters?: {

@@ -1,4 +1,5 @@
 export type UserRole = 'admin' | 'barber' | 'receptionist' | 'client';
+export type ServiceModality = 'in_shop' | 'home';
 
 export type AppointmentStatus =
   | 'pre_confirmed'
@@ -127,6 +128,9 @@ export interface BusinessConfig {
   depositPercentage: number;
   depositDeadlineMinutes: number;
   depositReceiptRequired?: boolean;
+  homeServiceEnabled?: boolean;
+  homeServiceFee?: number;
+  homeServiceExtraMinutes?: number;
   adminPin: string;
 }
 
@@ -138,6 +142,7 @@ export interface Barber {
   avatarColor: string;
   photoUrl: string;
   whatsapp: string;
+  offersHomeService?: boolean;
   active: boolean;
 }
 
@@ -178,6 +183,9 @@ export interface Appointment {
   serviceName: string;
   duration: number;
   price: number;
+  serviceType?: ServiceModality;
+  homeAddress?: string;
+  homeFee?: number;
   depositRequired: boolean;
   depositPercentage: number;
   depositAmount: number;
@@ -245,6 +253,8 @@ export interface CreateAppointmentInput {
   paymentReference?: string;
   paymentReceiptUrl?: string;
   paymentMode?: 'deposit' | 'full';
+  serviceType?: ServiceModality;
+  homeAddress?: string;
   status?: AppointmentStatus;
   depositPaid?: boolean;
 }
@@ -274,6 +284,7 @@ export interface ClientLookupResult {
   name?: string;
   phone?: string;
   email?: string;
+  address?: string;
   preferredStyle?: string;
   totalVisits?: number;
   confirmedVisits?: number;

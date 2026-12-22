@@ -16,10 +16,15 @@ export class WhatsAppNotificationChannel implements INotificationChannel {
   buildActionUrl(payload: NotificationPayload): string {
     const { appointment: apt, business, type } = payload;
 
+    const homeLine =
+      apt.serviceType === 'home'
+        ? `\n• Modalidad: A domicilio${apt.homeAddress ? `\n• Dirección: ${apt.homeAddress}` : ''}`
+        : '';
+
     if (type === 'BOOKING_CREATED') {
       const text = apt.depositRequired
-        ? `Hola *${business.name}*, acabo de pre-confirmar mi cita (${apt.code}):\n• Cliente: ${apt.clientName}\n• Servicio: ${apt.serviceName}\n• Barbero: ${apt.barberName}\n• Fecha: ${formatFullDate(apt.date)} - ${formatTime12h(apt.time)}\n• Abono (${apt.depositPercentage}%): ${formatCOP(apt.depositAmount)}${apt.paymentAccountLabel ? ` vía ${apt.paymentAccountLabel}` : ''}${apt.paymentReference ? `\n• Referencia: ${apt.paymentReference}` : ''}\nAdjunto el comprobante de pago.`
-        : `Hola *${business.name}*, acabo de agendar mi cita (${apt.code}):\n• Cliente: ${apt.clientName}\n• Servicio: ${apt.serviceName}\n• Barbero: ${apt.barberName}\n• Fecha: ${formatFullDate(apt.date)} - ${formatTime12h(apt.time)}`;
+        ? `Hola *${business.name}*, acabo de pre-confirmar mi cita (${apt.code}):\n• Cliente: ${apt.clientName}\n• Servicio: ${apt.serviceName}${homeLine}\n• Barbero: ${apt.barberName}\n• Fecha: ${formatFullDate(apt.date)} - ${formatTime12h(apt.time)}\n• Total: ${formatCOP(apt.price)}\n• Abono (${apt.depositPercentage}%): ${formatCOP(apt.depositAmount)}${apt.paymentAccountLabel ? ` vía ${apt.paymentAccountLabel}` : ''}${apt.paymentReference ? `\n• Referencia: ${apt.paymentReference}` : ''}\nAdjunto el comprobante de pago.`
+        : `Hola *${business.name}*, acabo de agendar mi cita (${apt.code}):\n• Cliente: ${apt.clientName}\n• Servicio: ${apt.serviceName}${homeLine}\n• Barbero: ${apt.barberName}\n• Fecha: ${formatFullDate(apt.date)} - ${formatTime12h(apt.time)}\n• Total: ${formatCOP(apt.price)}`;
       return buildWhatsAppUrl(business.whatsapp, text);
     }
 

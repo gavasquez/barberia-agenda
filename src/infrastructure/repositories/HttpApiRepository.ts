@@ -10,6 +10,7 @@ import type {
   PaymentAccount,
   ServiceCategory,
   ServiceItem,
+  ServiceModality,
 } from '../../domain/entities/types';
 import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
 import { getStoredAuthToken } from '../../context/AuthContext';
@@ -197,17 +198,27 @@ export class HttpApiRepository implements IBarberRepository {
     );
   }
 
-  getDayAvailability(date: string, serviceId?: string, barberId = 'any'): Promise<DayAvailability> {
-    const q = new URLSearchParams({ date, barberId });
+  getDayAvailability(
+    date: string,
+    serviceId?: string,
+    barberId = 'any',
+    serviceType: ServiceModality = 'in_shop'
+  ): Promise<DayAvailability> {
+    const q = new URLSearchParams({ date, barberId, serviceType });
     if (serviceId) q.set('serviceId', serviceId);
     return this.withFallback(
       () => this.request<DayAvailability>(`/api/availability?${q.toString()}`),
-      () => this.fallback.getDayAvailability(date, serviceId, barberId)
+      () => this.fallback.getDayAvailability(date, serviceId, barberId, serviceType)
     );
   }
 
-  getDaysSummary(days: number, serviceId?: string, barberId = 'any'): Promise<DaySummary[]> {
-    const q = new URLSearchParams({ days: String(days), barberId });
+  getDaysSummary(
+    days: number,
+    serviceId?: string,
+    barberId = 'any',
+    serviceType: ServiceModality = 'in_shop'
+  ): Promise<DaySummary[]> {
+    const q = new URLSearchParams({ days: String(days), barberId, serviceType });
     if (serviceId) q.set('serviceId', serviceId);
     return this.withFallback(
       async () => {
@@ -216,7 +227,7 @@ export class HttpApiRepository implements IBarberRepository {
         );
         return res.days;
       },
-      () => this.fallback.getDaysSummary(days, serviceId, barberId)
+      () => this.fallback.getDaysSummary(days, serviceId, barberId, serviceType)
     );
   }
 
