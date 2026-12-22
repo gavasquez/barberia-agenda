@@ -3,6 +3,7 @@ import {
   saveData,
   resetData,
   computeDaySlots,
+  formatProperName,
   getBogotaDateStr,
   isInactiveAppointmentStatus,
 } from '../store.js';
@@ -334,7 +335,7 @@ export class JsonBackendRepository {
       barberReminderSentAt: null,
       clientDocumentType: (input.clientDocumentType || 'CC').trim().toUpperCase(),
       clientDocument: (input.clientDocument || '').trim().replace(/\s+/g, ''),
-      clientName: input.clientName.trim(),
+      clientName: formatProperName(input.clientName),
       clientPhone: input.clientPhone.trim(),
       notes: (input.notes || '').trim(),
       status: finalStatus,

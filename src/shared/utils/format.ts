@@ -83,3 +83,20 @@ export function buildWhatsAppUrl(phone: string, text: string): string {
   }
   return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
 }
+
+export function formatProperName(value: string, preserveTrailingSpace = false): string {
+  if (!value) return '';
+  const hasTrailing = preserveTrailingSpace && /\s$/.test(value);
+  const formatted = value
+    .trimStart()
+    .replace(/\s+/g, ' ')
+    .trimEnd()
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => {
+      const lower = word.toLocaleLowerCase('es-CO');
+      return lower.charAt(0).toLocaleUpperCase('es-CO') + lower.slice(1);
+    })
+    .join(' ');
+  return hasTrailing && formatted ? `${formatted} ` : formatted;
+}

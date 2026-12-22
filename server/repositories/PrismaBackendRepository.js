@@ -1,6 +1,11 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import { seedDatabase } from '../../prisma/seed.js';
-import { computeDaySlots, getBogotaDateStr, isInactiveAppointmentStatus } from '../store.js';
+import {
+  computeDaySlots,
+  formatProperName,
+  getBogotaDateStr,
+  isInactiveAppointmentStatus,
+} from '../store.js';
 
 export class PrismaBackendRepository {
   constructor() {
@@ -306,6 +311,7 @@ export class PrismaBackendRepository {
           const remainingAmount = service.price - depositAmount;
           const finalStatus = input.status || (depositEnabled ? 'pre_confirmed' : 'confirmed');
 
+          const cleanName = formatProperName(input.clientName);
           const cleanPhone = input.clientPhone.replace(/\D/g, '') || input.clientPhone.trim();
           const cleanDocType = (input.clientDocumentType || 'CC').trim().toUpperCase();
           const cleanDoc = (input.clientDocument || '').trim().replace(/\s+/g, '');
@@ -323,7 +329,7 @@ export class PrismaBackendRepository {
             client = await tx.client.update({
               where: { id: client.id },
               data: {
-                name: input.clientName.trim(),
+                name: cleanName,
                 phone: cleanPhone,
                 ...(cleanDoc ? { documentType: cleanDocType, documentNumber: cleanDoc } : {}),
                 ...(cleanEmail ? { email: cleanEmail } : {}),
@@ -335,7 +341,7 @@ export class PrismaBackendRepository {
                 documentType: cleanDocType,
                 documentNumber: cleanDoc || null,
                 phone: cleanPhone,
-                name: input.clientName.trim(),
+                name: cleanName,
                 email: cleanEmail,
               },
             });
@@ -368,7 +374,7 @@ export class PrismaBackendRepository {
               paymentReceiptUrl: (input.paymentReceiptUrl || '').trim(),
               clientDocumentType: cleanDocType,
               clientDocument: cleanDoc,
-              clientName: input.clientName.trim(),
+              clientName: cleanName,
               clientPhone: input.clientPhone.trim(),
               notes: (input.notes || '').trim(),
               status: finalStatus,

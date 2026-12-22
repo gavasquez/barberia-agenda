@@ -38,6 +38,7 @@ import {
   formatCOP,
   formatDayNumber,
   formatFullDate,
+  formatProperName,
   formatShortDay,
   formatShortMonth,
   formatTime12h,
@@ -318,7 +319,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
           barberId: selectedBarberId,
           clientDocumentType,
           clientDocument: clientDocument.trim().replace(/\s+/g, ''),
-          clientName: clientName.trim(),
+          clientName: formatProperName(clientName),
           clientPhone: clientPhone.trim(),
           clientEmail: clientEmail.trim(),
           notes: notes.trim(),
@@ -934,8 +935,10 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                         <input
                           type="text"
                           required
+                          autoCapitalize="words"
                           value={clientName}
-                          onChange={(e) => setClientName(e.target.value)}
+                          onChange={(e) => setClientName(formatProperName(e.target.value, true))}
+                          onBlur={(e) => setClientName(formatProperName(e.target.value))}
                           placeholder="Ej: Andrés Vásquez"
                           className="w-full pl-9 pr-3 py-2.5 text-sm border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
                         />

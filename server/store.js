@@ -550,3 +550,16 @@ export function isInactiveAppointmentStatus(status) {
 export function isCancelledAppointmentStatus(status) {
   return CANCELLED_APPOINTMENT_STATUSES.has(status);
 }
+
+export function formatProperName(value) {
+  return String(value || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => {
+      const lower = word.toLocaleLowerCase('es-CO');
+      return lower.charAt(0).toLocaleUpperCase('es-CO') + lower.slice(1);
+    })
+    .join(' ');
+}
