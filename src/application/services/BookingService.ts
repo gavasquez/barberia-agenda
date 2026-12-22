@@ -84,7 +84,11 @@ export class BookingService {
     status: AppointmentStatus,
     business?: BusinessConfig
   ): Promise<Appointment> {
-    const appointment = await this.repo.updateAppointment(id, { status });
+    const patch: Partial<Appointment> = { status };
+    if (status === 'payment_rejected') {
+      patch.depositPaid = false;
+    }
+    const appointment = await this.repo.updateAppointment(id, patch);
     if (
       business &&
       (status === 'cancelled' ||

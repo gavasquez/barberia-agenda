@@ -21,6 +21,7 @@ enum AppointmentStatus {
   in_progress
   completed
   no_show
+  payment_rejected
   cancelled_by_client
   cancelled_by_barber
   cancelled

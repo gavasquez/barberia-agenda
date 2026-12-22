@@ -7,6 +7,7 @@ export type AppointmentStatus =
   | 'in_progress'
   | 'completed'
   | 'no_show'
+  | 'payment_rejected'
   | 'cancelled_by_client'
   | 'cancelled_by_barber'
   | 'cancelled';
@@ -16,6 +17,7 @@ export const INACTIVE_APPOINTMENT_STATUSES: AppointmentStatus[] = [
   'cancelled_by_client',
   'cancelled_by_barber',
   'no_show',
+  'payment_rejected',
 ];
 
 export const CANCELLED_APPOINTMENT_STATUSES: AppointmentStatus[] = [
@@ -65,6 +67,11 @@ export const APPOINTMENT_STATUS_META: Record<
     label: 'No se presentó',
     shortLabel: 'No se presentó',
     badgeClass: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
+  },
+  payment_rejected: {
+    label: 'Pago rechazado',
+    shortLabel: 'Pago rechazado',
+    badgeClass: 'bg-red-500/15 text-red-600 dark:text-red-400',
   },
   cancelled_by_client: {
     label: 'Cancelada por el cliente',

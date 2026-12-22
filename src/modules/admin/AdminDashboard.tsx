@@ -640,6 +640,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                   ['in_progress', 'En atención'],
                   ['completed', 'Completadas'],
                   ['no_show', 'No se presentó'],
+                  ['payment_rejected', 'Pago rechazado'],
                   ['cancelled', 'Canceladas'],
                 ] as const
               ).map(([st, label]) => (
@@ -996,6 +997,22 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                 onClick={async () => {
                   const target = cancelModalApt;
                   setCancelModalApt(null);
+                  await handleUpdateStatus(target, 'payment_rejected');
+                }}
+                className="w-full p-3 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-left transition cursor-pointer"
+              >
+                <div className="text-xs font-extrabold text-red-600 dark:text-red-400">
+                  Pago rechazado (comprobante no válido)
+                </div>
+                <div className="text-[11px] text-zinc-500 mt-0.5">
+                  No se reflejó la transferencia o comprobante falso · libera el cupo y no suma a caja.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = cancelModalApt;
+                  setCancelModalApt(null);
                   await handleUpdateStatus(target, 'cancelled_by_client');
                 }}
                 className="w-full p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-left transition cursor-pointer"
@@ -1112,6 +1129,18 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     Confirmar pago total ({formatCOP(receiptModalApt.price)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const target = receiptModalApt;
+                      setReceiptModalApt(null);
+                      await handleUpdateStatus(target, 'payment_rejected');
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-500 text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    Rechazar comprobante (libera cupo)
                   </button>
                 </>
               )}

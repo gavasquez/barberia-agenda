@@ -535,6 +535,7 @@ export const INACTIVE_APPOINTMENT_STATUSES = new Set([
   'cancelled_by_client',
   'cancelled_by_barber',
   'no_show',
+  'payment_rejected',
 ]);
 
 export const CANCELLED_APPOINTMENT_STATUSES = new Set([
