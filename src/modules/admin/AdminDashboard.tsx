@@ -342,9 +342,9 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
       : barbers.find((b) => b.id === filterBarberId)?.name || '';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-4 sm:space-y-5">
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl border border-zinc-800 dark:border-amber-400">
+        <div className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-5 sm:max-w-sm z-50 bg-zinc-900 dark:bg-amber-500 text-amber-400 dark:text-zinc-950 px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl border border-zinc-800 dark:border-amber-400 text-center sm:text-left">
           {toast}
         </div>
       )}
@@ -556,7 +556,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                 className="w-full pl-8 pr-3 py-1.5 text-xs border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 rounded-xl"
               />
             </div>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex sm:flex-wrap gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto pb-0.5 sm:pb-0">
               {(
                 [
                   ['all', 'Todas'],
@@ -572,7 +572,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition ${
+                  className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer transition ${
                     statusFilter === st
                       ? 'bg-amber-500 text-zinc-950'
                       : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300'
@@ -652,7 +652,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                   </div>
 
                   {!isInactive && (
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-zinc-100 dark:border-zinc-800/80">
                       {apt.paymentReceiptUrl && (
                         <button
                           type="button"
@@ -878,7 +878,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
           onClick={() => setCancelModalApt(null)}
         >
           <div
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4"
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
@@ -956,7 +956,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
           onClick={() => setReceiptModalApt(null)}
         >
           <div
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-4 space-y-3 shadow-2xl"
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-4 space-y-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
@@ -1040,7 +1040,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateManual}
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl"
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 space-y-3 shadow-2xl"
           >
             <h3 className="font-bold text-zinc-900 dark:text-white">
               Agendar cita manual ({formatFullDate(selectedDate)})

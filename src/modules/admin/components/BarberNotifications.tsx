@@ -241,7 +241,7 @@ export function BarberNotificationBell({
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] z-40 rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl p-3 space-y-2.5 text-left">
+        <div className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-20 sm:top-auto sm:mt-2 sm:w-80 z-50 rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl p-3 space-y-2.5 text-left">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-800">
             <div className="text-xs font-bold text-white flex items-center gap-1.5">
               <Bell className="w-3.5 h-3.5 text-amber-400" />

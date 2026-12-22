@@ -178,6 +178,12 @@ export function BookingPage({ config, onBookingCreated }: Props) {
     bookingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  useEffect(() => {
+    if (step > 1) {
+      bookingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [step]);
+
   const inactiveCategoryNames = new Set(
     (config.serviceCategories || []).filter((c) => c.active === false).map((c) => c.name)
   );
@@ -394,7 +400,11 @@ export function BookingPage({ config, onBookingCreated }: Props) {
         onOpenLookup={() => setShowLookup(true)}
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-12">
+      <div
+        className={`max-w-7xl mx-auto px-3 sm:px-6 py-8 sm:py-12 space-y-8 sm:space-y-12 ${
+          selectedService && step < 6 ? 'pb-28 lg:pb-12' : ''
+        }`}
+      >
         {/* TEAM SHOWCASE */}
         {activeBarbers.length > 0 && step === 1 && (
           <section className="space-y-4">
@@ -1033,7 +1043,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                   )}
 
                   {depositCalc.percentage < 100 && (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => setPaymentMode('deposit')}
@@ -1369,8 +1379,12 @@ export function BookingPage({ config, onBookingCreated }: Props) {
             )}
           </div>
 
-          {/* LIVE SUMMARY SIDEBAR */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
+          {/* LIVE SUMMARY SIDEBAR (Desktop; on mobile replaced by sticky bottom bar during steps 1-5) */}
+          <aside
+            className={`lg:col-span-4 lg:sticky lg:top-24 space-y-4 ${
+              selectedService && step < 6 ? 'hidden lg:block' : ''
+            }`}
+          >
             <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-3">
                 <div className="font-extrabold text-zinc-900 dark:text-white text-sm flex items-center gap-1.5">
@@ -1462,7 +1476,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
 
       {/* STICKY MOBILE BOTTOM SUMMARY BAR */}
       {selectedService && depositCalc && step < 6 && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 px-4 py-3 shadow-2xl">
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-t border-zinc-200 dark:border-zinc-800 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-2xl">
           <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-extrabold text-zinc-900 dark:text-white truncate">
@@ -1479,11 +1493,29 @@ export function BookingPage({ config, onBookingCreated }: Props) {
             <div className="text-right shrink-0">
               {depositCalc.required ? (
                 <>
-                  <div className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                    Abono ({depositCalc.percentage}%)
+                  <div
+                    className={`text-[10px] font-semibold ${
+                      paymentMode === 'full'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {paymentMode === 'full'
+                      ? 'Pago total (100%)'
+                      : `Abono (${depositCalc.percentage}%)`}
                   </div>
-                  <div className="text-sm font-black text-amber-600 dark:text-amber-400">
-                    {formatCOP(depositCalc.depositAmount)}
+                  <div
+                    className={`text-sm font-black ${
+                      paymentMode === 'full'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {formatCOP(
+                      paymentMode === 'full'
+                        ? depositCalc.totalAmount
+                        : depositCalc.depositAmount
+                    )}
                   </div>
                 </>
               ) : (
