@@ -331,9 +331,9 @@ export function AccountingModule({ today, barbers, lockedBarberId }: Props) {
           </div>
 
           {/* BREAKDOWNS */}
-          <div className="grid lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* BY DAY */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
+            <div className="min-w-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 space-y-3">
               <h4 className="font-bold text-xs uppercase tracking-wider text-zinc-500">
                 Ingresos por día
               </h4>

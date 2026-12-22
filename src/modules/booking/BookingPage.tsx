@@ -455,8 +455,8 @@ export function BookingPage({ config, onBookingCreated }: Props) {
         )}
 
         {/* DYNAMIC BOOKING WIZARD */}
-        <section ref={bookingRef} className="scroll-mt-24 grid lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-8 space-y-5">
+        <section ref={bookingRef} className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-8 space-y-5 min-w-0 w-full">
             {step < 6 && (
               <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3.5">
                 {/* Compact mobile progress header */}
@@ -682,7 +682,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
                   </button>
                 </div>
 
-                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 max-w-full">
                   {days.map((d) => {
                     const isSelected = d.date === selectedDate;
                     const noSlots = d.isClosedDay || d.availableCount === 0;
@@ -1381,7 +1381,7 @@ export function BookingPage({ config, onBookingCreated }: Props) {
 
           {/* LIVE SUMMARY SIDEBAR (Desktop; on mobile replaced by sticky bottom bar during steps 1-5) */}
           <aside
-            className={`lg:col-span-4 lg:sticky lg:top-24 space-y-4 ${
+            className={`lg:col-span-4 lg:sticky lg:top-24 space-y-4 min-w-0 w-full ${
               selectedService && step < 6 ? 'hidden lg:block' : ''
             }`}
           >

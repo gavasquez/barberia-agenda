@@ -593,7 +593,7 @@ export function ReportsModule({ business, today, barbers }: Props) {
               <h4 className="font-bold text-sm text-zinc-900 dark:text-white">
                 Resumen diario del periodo
               </h4>
-              <div className="overflow-x-auto">
+              <div className="min-w-0 overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-left text-zinc-500 border-b border-zinc-200 dark:border-zinc-800">
