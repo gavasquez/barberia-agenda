@@ -64,6 +64,8 @@ interface Props {
   onLogout: () => void;
 }
 
+const TAB_STORAGE_KEY = 'barberia_admin_tab_v1';
+
 export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
   const { bookingService, configService, whatsappChannel, realtimeClient, realtimeConnected } =
     useAppServices();
@@ -84,7 +86,23 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
       ? 'Barbero'
       : 'Usuario';
 
-  const [tab, setTab] = useState<AdminTab>('agenda');
+  const [tab, setTabState] = useState<AdminTab>(() => {
+    try {
+      const saved = localStorage.getItem(TAB_STORAGE_KEY) as AdminTab | null;
+      return saved || 'agenda';
+    } catch {
+      return 'agenda';
+    }
+  });
+
+  const setTab = useCallback((next: AdminTab) => {
+    setTabState(next);
+    try {
+      localStorage.setItem(TAB_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  }, []);
   const tabsScrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);

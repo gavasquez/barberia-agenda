@@ -10,6 +10,16 @@ import { Footer } from './shared/components/Footer';
 import { Navbar } from './shared/components/Navbar';
 
 const DEFAULT_LOGO_URL = `${import.meta.env.BASE_URL}barber-logo.svg`;
+const MODE_STORAGE_KEY = 'barberia_ui_mode_v1';
+const TAB_STORAGE_KEY = 'barberia_admin_tab_v1';
+
+function getStoredMode(): 'client' | 'admin' {
+  try {
+    return localStorage.getItem(MODE_STORAGE_KEY) === 'admin' ? 'admin' : 'client';
+  } catch {
+    return 'client';
+  }
+}
 
 function applyFavicon(href: string) {
   let link = document.querySelector<HTMLLinkElement>("link[rel*='icon']");
@@ -30,8 +40,17 @@ function applyFavicon(href: string) {
 
 export default function App() {
   const { configService, realtimeClient } = useAppServices();
-  const { user, login, logout } = useAuth();
-  const [mode, setMode] = useState<'client' | 'admin'>('client');
+  const { user, loading: authLoading, login, logout } = useAuth();
+  const [mode, setModeState] = useState<'client' | 'admin'>(() => getStoredMode());
+
+  const setMode = useCallback((next: 'client' | 'admin') => {
+    setModeState(next);
+    try {
+      localStorage.setItem(MODE_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  }, []);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
@@ -86,12 +105,23 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    if (!authLoading && !user && mode === 'admin') {
+      setMode('client');
+    }
+  }, [authLoading, user, mode, setMode]);
+
   const handleLogout = () => {
     logout();
+    try {
+      localStorage.removeItem(TAB_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
     setMode('client');
   };
 
-  if (loading || !config) {
+  if (loading || !config || (mode === 'admin' && authLoading)) {
     return (
       <BarberLoader
         fullScreen

@@ -218,16 +218,17 @@ export function BarberNotificationBell({
           setOpen((v) => !v);
           if (!open && unreadCount > 0) onMarkAllRead();
         }}
-        title="Notificaciones de próximos servicios"
-        className={`relative p-2.5 min-h-[40px] rounded-xl cursor-pointer transition ${
+        title="Notificaciones de próximos servicios (15 min antes)"
+        className={`relative px-3 py-2.5 min-h-[40px] rounded-xl cursor-pointer transition inline-flex items-center gap-1.5 text-xs font-bold border ${
           unreadCount > 0
-            ? 'bg-amber-500 text-zinc-950 font-bold'
-            : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200'
+            ? 'bg-amber-500 border-amber-400 text-zinc-950'
+            : 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700 text-amber-300'
         }`}
       >
         {unreadCount > 0 ? <BellRing className="w-4 h-4 animate-pulse" /> : <Bell className="w-4 h-4" />}
+        <span>Alertas</span>
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center">
+          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center">
             {unreadCount}
           </span>
         )}
