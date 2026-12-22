@@ -1,16 +1,17 @@
-import type {
-  AppConfigSnapshot,
-  Appointment,
-  Barber,
-  BusinessConfig,
-  ClientLookupResult,
-  CreateAppointmentInput,
-  DayAvailability,
-  DaySummary,
-  PaymentAccount,
-  PersistedStore,
-  ServiceCategory,
-  ServiceItem,
+import {
+  isInactiveAppointmentStatus,
+  type AppConfigSnapshot,
+  type Appointment,
+  type Barber,
+  type BusinessConfig,
+  type ClientLookupResult,
+  type CreateAppointmentInput,
+  type DayAvailability,
+  type DaySummary,
+  type PaymentAccount,
+  type PersistedStore,
+  type ServiceCategory,
+  type ServiceItem,
 } from '../../domain/entities/types';
 import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
 import {
@@ -409,7 +410,7 @@ export class LocalStorageRepository implements IBarberRepository {
     );
     if (matches.length === 0) return { found: false };
     const latest = matches[matches.length - 1];
-    const active = matches.filter((a) => a.status !== 'cancelled');
+    const active = matches.filter((a) => !isInactiveAppointmentStatus(a.status));
     return {
       found: true,
       documentType: latest.clientDocumentType || 'CC',

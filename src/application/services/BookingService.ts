@@ -1,11 +1,13 @@
-import type {
-  Appointment,
-  BusinessConfig,
-  ClientLookupResult,
-  ClientSummary,
-  CreateAppointmentInput,
-  DayAvailability,
-  DaySummary,
+import {
+  isInactiveAppointmentStatus,
+  type Appointment,
+  type AppointmentStatus,
+  type BusinessConfig,
+  type ClientLookupResult,
+  type ClientSummary,
+  type CreateAppointmentInput,
+  type DayAvailability,
+  type DaySummary,
 } from '../../domain/entities/types';
 import type { IBarberRepository } from '../../domain/ports/IBarberRepository';
 import type { EventBus } from '../events/EventBus';
@@ -77,18 +79,37 @@ export class BookingService {
     return appointment;
   }
 
+  async updateStatus(
+    id: string,
+    status: AppointmentStatus,
+    business?: BusinessConfig
+  ): Promise<Appointment> {
+    const appointment = await this.repo.updateAppointment(id, { status });
+    if (
+      business &&
+      (status === 'cancelled' ||
+        status === 'cancelled_by_client' ||
+        status === 'cancelled_by_barber')
+    ) {
+      await this.eventBus.publish({
+        type: 'BOOKING_CANCELLED',
+        appointment,
+        business,
+      });
+    }
+    return appointment;
+  }
+
   async markCompleted(id: string): Promise<Appointment> {
     return this.repo.updateAppointment(id, { status: 'completed' });
   }
 
-  async cancelBooking(id: string, business: BusinessConfig): Promise<Appointment> {
-    const appointment = await this.repo.updateAppointment(id, { status: 'cancelled' });
-    await this.eventBus.publish({
-      type: 'BOOKING_CANCELLED',
-      appointment,
-      business,
-    });
-    return appointment;
+  async cancelBooking(
+    id: string,
+    business: BusinessConfig,
+    reason: 'cancelled_by_client' | 'cancelled_by_barber' | 'cancelled' = 'cancelled_by_client'
+  ): Promise<Appointment> {
+    return this.updateStatus(id, reason, business);
   }
 
   async getClientDirectory(): Promise<ClientSummary[]> {
@@ -120,7 +141,7 @@ export class BookingService {
 
       existing.name = apt.clientName;
       existing.totalVisits += 1;
-      if (apt.status !== 'cancelled') {
+      if (!isInactiveAppointmentStatus(apt.status)) {
         existing.confirmedVisits += 1;
         existing.totalSpent += apt.price || 0;
       }

@@ -1,9 +1,10 @@
-import type {
-  Appointment,
-  BusinessConfig,
-  DayAvailability,
-  PersistedStore,
-  TimeSlot,
+import {
+  isInactiveAppointmentStatus,
+  type Appointment,
+  type BusinessConfig,
+  type DayAvailability,
+  type PersistedStore,
+  type TimeSlot,
 } from '../entities/types';
 
 export const DEFAULT_HERO_IMAGE =
@@ -102,7 +103,7 @@ export function computeBarberDaySlots(
   const buffer = Math.max(0, Number(business.bufferMinutes ?? 10));
 
   const barberAppointments: Appointment[] = appointments.filter(
-    (a) => a.date === dateStr && a.barberId === barberId && a.status !== 'cancelled'
+    (a) => a.date === dateStr && a.barberId === barberId && !isInactiveAppointmentStatus(a.status)
   );
   const dayBlocked = getBlockedForBarber(blockedSlots, dateStr, barberId);
 
@@ -256,7 +257,7 @@ export function computeAggregatedDaySlots(
   });
 
   const totalBooked = data.appointments.filter(
-    (a) => a.date === dateStr && a.status !== 'cancelled'
+    (a) => a.date === dateStr && !isInactiveAppointmentStatus(a.status)
   ).length;
 
   return {

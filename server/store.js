@@ -357,7 +357,7 @@ export function computeBarberSlots(data, dateStr, barberId, durationMinutes = 30
     (a) =>
       a.date === dateStr &&
       a.barberId === barberId &&
-      a.status !== 'cancelled'
+      !isInactiveAppointmentStatus(a.status)
   );
   const dayBlocked = getBlockedForBarber(blockedSlots, dateStr, barberId);
 
@@ -517,7 +517,7 @@ export function computeDaySlots(data, dateStr, durationMinutes = 30, barberId = 
   });
 
   const totalBooked = data.appointments.filter(
-    (a) => a.date === dateStr && a.status !== 'cancelled'
+    (a) => a.date === dateStr && !isInactiveAppointmentStatus(a.status)
   ).length;
 
   return {
@@ -528,4 +528,25 @@ export function computeDaySlots(data, dateStr, durationMinutes = 30, barberId = 
     availableCount: mergedSlots.filter((s) => s.status === 'available').length,
     bookedCount: totalBooked,
   };
+}
+
+export const INACTIVE_APPOINTMENT_STATUSES = new Set([
+  'cancelled',
+  'cancelled_by_client',
+  'cancelled_by_barber',
+  'no_show',
+]);
+
+export const CANCELLED_APPOINTMENT_STATUSES = new Set([
+  'cancelled',
+  'cancelled_by_client',
+  'cancelled_by_barber',
+]);
+
+export function isInactiveAppointmentStatus(status) {
+  return INACTIVE_APPOINTMENT_STATUSES.has(status);
+}
+
+export function isCancelledAppointmentStatus(status) {
+  return CANCELLED_APPOINTMENT_STATUSES.has(status);
 }

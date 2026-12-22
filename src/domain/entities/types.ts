@@ -4,8 +4,84 @@ export type AppointmentStatus =
   | 'pre_confirmed'
   | 'pending'
   | 'confirmed'
+  | 'in_progress'
   | 'completed'
+  | 'no_show'
+  | 'cancelled_by_client'
+  | 'cancelled_by_barber'
   | 'cancelled';
+
+export const INACTIVE_APPOINTMENT_STATUSES: AppointmentStatus[] = [
+  'cancelled',
+  'cancelled_by_client',
+  'cancelled_by_barber',
+  'no_show',
+];
+
+export const CANCELLED_APPOINTMENT_STATUSES: AppointmentStatus[] = [
+  'cancelled',
+  'cancelled_by_client',
+  'cancelled_by_barber',
+];
+
+export function isInactiveAppointmentStatus(status: AppointmentStatus): boolean {
+  return INACTIVE_APPOINTMENT_STATUSES.includes(status);
+}
+
+export function isCancelledAppointmentStatus(status: AppointmentStatus): boolean {
+  return CANCELLED_APPOINTMENT_STATUSES.includes(status);
+}
+
+export const APPOINTMENT_STATUS_META: Record<
+  AppointmentStatus,
+  { label: string; shortLabel: string; badgeClass: string }
+> = {
+  pre_confirmed: {
+    label: 'Pre-confirmada',
+    shortLabel: 'Pre-confirmada',
+    badgeClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+  },
+  pending: {
+    label: 'Pendiente',
+    shortLabel: 'Pendiente',
+    badgeClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+  },
+  confirmed: {
+    label: 'Confirmada',
+    shortLabel: 'Confirmada',
+    badgeClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+  },
+  in_progress: {
+    label: 'En atención',
+    shortLabel: 'En atención',
+    badgeClass: 'bg-sky-500/15 text-sky-600 dark:text-sky-400',
+  },
+  completed: {
+    label: 'Completada',
+    shortLabel: 'Completada',
+    badgeClass: 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300',
+  },
+  no_show: {
+    label: 'No se presentó',
+    shortLabel: 'No se presentó',
+    badgeClass: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
+  },
+  cancelled_by_client: {
+    label: 'Cancelada por el cliente',
+    shortLabel: 'Cancelada (cliente)',
+    badgeClass: 'bg-rose-500/15 text-rose-500',
+  },
+  cancelled_by_barber: {
+    label: 'Cancelada por la barbería',
+    shortLabel: 'Cancelada (barbería)',
+    badgeClass: 'bg-rose-500/15 text-rose-500',
+  },
+  cancelled: {
+    label: 'Cancelada',
+    shortLabel: 'Cancelada',
+    badgeClass: 'bg-rose-500/15 text-rose-500',
+  },
+};
 
 export type SlotStatus =
   | 'available'

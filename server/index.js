@@ -5,7 +5,13 @@ import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { getBogotaDateStr, getBogotaNowMinutes, timeToMinutes } from './store.js';
+import {
+  getBogotaDateStr,
+  getBogotaNowMinutes,
+  isCancelledAppointmentStatus,
+  isInactiveAppointmentStatus,
+  timeToMinutes,
+} from './store.js';
 import { createBackendRepository } from './repositories/index.js';
 import {
   extractBearerToken,
@@ -634,22 +640,10 @@ app.post(
 
 app.patch(
   '/api/appointments/:id',
+  requireAuth,
   wrap(async (req, res) => {
-    const keys = Object.keys(req.body || {});
-    const isClientCancelOnly = keys.length === 1 && keys[0] === 'status' && req.body.status === 'cancelled';
-    let authUser = null;
-    if (!isClientCancelOnly) {
-      const token = extractBearerToken(req);
-      if (!token) {
-        return res.status(401).json({ error: 'Debes iniciar sesión para modificar citas.' });
-      }
-      try {
-        authUser = verifyToken(token);
-      } catch {
-        return res.status(401).json({ error: 'Sesión expirada o inválida.' });
-      }
-    }
-    if (authUser && authUser.role === 'barber' && authUser.barberId) {
+    const authUser = req.user;
+    if (authUser.role === 'barber' && authUser.barberId) {
       const existingList = await repo.listAppointments({});
       const target = existingList.find((a) => a.id === req.params.id);
       if (target && target.barberId !== authUser.barberId) {
@@ -709,8 +703,9 @@ app.get(
       barberId: effectiveBarberId !== 'all' ? effectiveBarberId : undefined,
     });
     const inRange = all.filter((a) => a.date >= from && a.date <= to);
-    const active = inRange.filter((a) => a.status !== 'cancelled');
-    const cancelled = inRange.filter((a) => a.status === 'cancelled');
+    const active = inRange.filter((a) => !isInactiveAppointmentStatus(a.status));
+    const cancelled = inRange.filter((a) => isCancelledAppointmentStatus(a.status));
+    const noShows = inRange.filter((a) => a.status === 'no_show');
 
     const totalRevenue = active.reduce((s, a) => s + Number(a.price || 0), 0);
     const completedRevenue = active
@@ -784,6 +779,7 @@ app.get(
       summary: {
         totalAppointments: active.length,
         cancelledAppointments: cancelled.length,
+        noShowAppointments: noShows.length,
         completedAppointments: active.filter((a) => a.status === 'completed').length,
         totalRevenue,
         completedRevenue,
@@ -815,10 +811,11 @@ app.get(
       barberId: barberId !== 'all' ? barberId : undefined,
     });
     const inRange = all.filter((a) => a.date >= from && a.date <= to);
-    const active = inRange.filter((a) => a.status !== 'cancelled');
+    const active = inRange.filter((a) => !isInactiveAppointmentStatus(a.status));
     const completed = active.filter((a) => a.status === 'completed');
     const preConfirmed = active.filter((a) => a.status === 'pre_confirmed');
-    const cancelled = inRange.filter((a) => a.status === 'cancelled');
+    const cancelled = inRange.filter((a) => isCancelledAppointmentStatus(a.status));
+    const noShows = inRange.filter((a) => a.status === 'no_show');
 
     const totalRevenue = active.reduce((s, a) => s + Number(a.price || 0), 0);
     const completedRevenue = completed.reduce((s, a) => s + Number(a.price || 0), 0);
@@ -889,7 +886,7 @@ app.get(
         revenue: 0,
       };
       cur.total += 1;
-      if (a.status === 'cancelled') {
+      if (isInactiveAppointmentStatus(a.status)) {
         cur.cancelled += 1;
       } else {
         cur.active += 1;
@@ -926,7 +923,7 @@ app.get(
         cancelled: 0,
         revenue: 0,
       };
-      if (a.status === 'cancelled') {
+      if (isInactiveAppointmentStatus(a.status)) {
         cur.cancelled += 1;
       } else {
         cur.active += 1;
@@ -960,6 +957,7 @@ app.get(
         completedAppointments: completed.length,
         preConfirmedAppointments: preConfirmed.length,
         cancelledAppointments: cancelled.length,
+        noShowAppointments: noShows.length,
         completionRate:
           inRange.length > 0 ? Math.round((completed.length / inRange.length) * 100) : 0,
         cancellationRate:

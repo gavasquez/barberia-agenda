@@ -1,16 +1,21 @@
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import { MessageCircle, X } from 'lucide-react';
 import { useAppServices } from '../../../context/AppServicesContext';
-import type { Appointment, BusinessConfig } from '../../../domain/entities/types';
+import {
+  APPOINTMENT_STATUS_META,
+  isInactiveAppointmentStatus,
+  type Appointment,
+  type BusinessConfig,
+} from '../../../domain/entities/types';
 import { formatFullDate, formatTime12h } from '../../../shared/utils/format';
 
 interface Props {
   business: BusinessConfig;
   onClose: () => void;
-  onCancelled: () => void;
+  onCancelled?: () => void;
 }
 
-export function BookingLookupModal({ business, onClose, onCancelled }: Props) {
+export function BookingLookupModal({ business, onClose }: Props) {
   const { bookingService } = useAppServices();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Appointment[] | null>(null);
@@ -30,19 +35,19 @@ export function BookingLookupModal({ business, onClose, onCancelled }: Props) {
     }
   };
 
-  const handleCancel = async (id: string) => {
-    await bookingService.cancelBooking(id, business);
-    setResults((prev) =>
-      prev ? prev.map((a) => (a.id === id ? { ...a, status: 'cancelled' } : a)) : prev
+  const buildWhatsappChangeUrl = (apt: Appointment) => {
+    const cleanPhone = (business.whatsapp || '').replace(/\D/g, '');
+    const text = encodeURIComponent(
+      `Hola ${business.name}, deseo solicitar un cambio o cancelación para mi cita ${apt.code} (${apt.serviceName} el ${formatFullDate(apt.date)} a las ${formatTime12h(apt.time)} con ${apt.barberName}).`
     );
-    onCancelled();
+    return cleanPhone ? `https://wa.me/${cleanPhone}?text=${text}` : `https://wa.me/?text=${text}`;
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="font-bold text-zinc-900 dark:text-zinc-100">Consultar o cancelar cita</h3>
+          <h3 className="font-bold text-zinc-900 dark:text-zinc-100">Consultar mi cita</h3>
           <button
             type="button"
             onClick={onClose}
@@ -76,50 +81,52 @@ export function BookingLookupModal({ business, onClose, onCancelled }: Props) {
                 No encontramos citas con ese dato.
               </p>
             ) : (
-              results.map((apt) => (
-                <div
-                  key={apt.id}
-                  className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-xs flex items-center justify-between gap-2 bg-zinc-50 dark:bg-zinc-950/60"
-                >
-                  <div>
-                    <div className="font-bold text-zinc-900 dark:text-zinc-100">
-                      {apt.serviceName}{' '}
-                      <span className="font-mono text-zinc-400">({apt.code})</span>
+              results.map((apt) => {
+                const meta = APPOINTMENT_STATUS_META[apt.status] || {
+                  label: apt.status,
+                  shortLabel: apt.status,
+                  badgeClass: 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600',
+                };
+                const canRequestChange =
+                  !isInactiveAppointmentStatus(apt.status) && apt.status !== 'completed';
+                return (
+                  <div
+                    key={apt.id}
+                    className="border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-xs flex flex-wrap items-center justify-between gap-2 bg-zinc-50 dark:bg-zinc-950/60"
+                  >
+                    <div>
+                      <div className="font-bold text-zinc-900 dark:text-zinc-100">
+                        {apt.serviceName}{' '}
+                        <span className="font-mono text-zinc-400">({apt.code})</span>
+                      </div>
+                      <div className="text-zinc-600 dark:text-zinc-400 capitalize mt-0.5">
+                        {formatFullDate(apt.date)} · {formatTime12h(apt.time)} · {apt.barberName}
+                      </div>
+                      <div className="mt-1">
+                        <span className={`px-2 py-0.5 rounded-full font-semibold ${meta.badgeClass}`}>
+                          {meta.label}
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-zinc-600 dark:text-zinc-400 capitalize mt-0.5">
-                      {formatFullDate(apt.date)} · {formatTime12h(apt.time)} · {apt.barberName}
-                    </div>
-                    <div className="mt-1">
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-semibold ${
-                          apt.status === 'cancelled'
-                            ? 'bg-rose-500/15 text-rose-500'
-                            : apt.status === 'pre_confirmed'
-                            ? 'bg-amber-500/15 text-amber-500'
-                            : 'bg-emerald-500/15 text-emerald-500'
-                        }`}
+                    {canRequestChange && (
+                      <a
+                        href={buildWhatsappChangeUrl(apt)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1"
                       >
-                        {apt.status === 'cancelled'
-                          ? 'Cancelada'
-                          : apt.status === 'pre_confirmed'
-                          ? 'Pre-confirmada (Pend. abono)'
-                          : apt.status === 'completed'
-                          ? 'Atendida'
-                          : 'Confirmada'}
-                      </span>
-                    </div>
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WhatsApp
+                      </a>
+                    )}
                   </div>
-                  {apt.status !== 'cancelled' && apt.status !== 'completed' && (
-                    <button
-                      type="button"
-                      onClick={() => handleCancel(apt.id)}
-                      className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 font-semibold cursor-pointer"
-                    >
-                      Cancelar
-                    </button>
-                  )}
-                </div>
-              ))
+                );
+              })
+            )}
+            {results.length > 0 && (
+              <p className="text-[11px] text-zinc-500 text-center pt-1">
+                Para cancelar o reprogramar tu cita, comunícate directamente con tu barbero por WhatsApp.
+              </p>
             )}
           </div>
         )}

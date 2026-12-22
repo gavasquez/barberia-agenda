@@ -26,10 +26,14 @@ import {
 } from 'lucide-react';
 import { useAppServices } from '../../context/AppServicesContext';
 import { useAuth } from '../../context/AuthContext';
-import type {
-  AppConfigSnapshot,
-  Appointment,
-  DayAvailability,
+import {
+  APPOINTMENT_STATUS_META,
+  isCancelledAppointmentStatus,
+  isInactiveAppointmentStatus,
+  type AppConfigSnapshot,
+  type Appointment,
+  type AppointmentStatus,
+  type DayAvailability,
 } from '../../domain/entities/types';
 import { formatCOP, formatFullDate, formatTime12h } from '../../shared/utils/format';
 import { AccountingModule } from '../accounting/AccountingModule';
@@ -123,6 +127,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
 
   const [showManualModal, setShowManualModal] = useState(false);
   const [receiptModalApt, setReceiptModalApt] = useState<Appointment | null>(null);
+  const [cancelModalApt, setCancelModalApt] = useState<Appointment | null>(null);
 
   const notificationScope = isBarberRole ? lockedBarberId : 'all';
   const barberAlerts = useBarberNotifications(
@@ -180,7 +185,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     });
   }, [realtimeClient, loadDayData]);
 
-  const activeApts = appointments.filter((a) => a.status !== 'cancelled');
+  const activeApts = appointments.filter((a) => !isInactiveAppointmentStatus(a.status));
   const preConfirmedApts = activeApts.filter((a) => a.status === 'pre_confirmed');
   const totalRevenue = activeApts.reduce((sum, a) => sum + Number(a.price || 0), 0);
   const verifiedDeposits = activeApts
@@ -200,16 +205,15 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
     loadDayData();
   };
 
-  const handleComplete = async (apt: Appointment) => {
-    await bookingService.markCompleted(apt.id);
-    showToast('Cita marcada como atendida');
+  const handleUpdateStatus = async (apt: Appointment, nextStatus: AppointmentStatus) => {
+    await bookingService.updateStatus(apt.id, nextStatus, business);
+    const label = APPOINTMENT_STATUS_META[nextStatus]?.label || nextStatus;
+    showToast(`Cita ${apt.code} marcada como: ${label}`);
     loadDayData();
   };
 
-  const handleCancel = async (apt: Appointment) => {
-    await bookingService.cancelBooking(apt.id, business);
-    showToast('Cita cancelada y cupo liberado');
-    loadDayData();
+  const handleComplete = async (apt: Appointment) => {
+    await handleUpdateStatus(apt, 'completed');
   };
 
   const handleToggleSlotBlock = async (time: string) => {
@@ -314,7 +318,11 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
   };
 
   const filteredAppointments = appointments.filter((a) => {
-    if (statusFilter !== 'all' && a.status !== statusFilter) return false;
+    if (statusFilter === 'cancelled') {
+      if (!isCancelledAppointmentStatus(a.status)) return false;
+    } else if (statusFilter !== 'all' && a.status !== statusFilter) {
+      return false;
+    }
     if (agendaSearch.trim()) {
       const q = agendaSearch.toLowerCase();
       return (
@@ -554,7 +562,9 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                   ['all', 'Todas'],
                   ['pre_confirmed', 'Pre-confirmadas'],
                   ['confirmed', 'Confirmadas'],
+                  ['in_progress', 'En atención'],
                   ['completed', 'Completadas'],
+                  ['no_show', 'No se presentó'],
                   ['cancelled', 'Canceladas'],
                 ] as const
               ).map(([st, label]) => (
@@ -580,14 +590,23 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
             </div>
           ) : (
             <div className="space-y-2.5">
-              {filteredAppointments.map((apt) => (
+              {filteredAppointments.map((apt) => {
+                const statusMeta = APPOINTMENT_STATUS_META[apt.status] || {
+                  label: apt.status,
+                  shortLabel: apt.status,
+                  badgeClass: 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500',
+                };
+                const isInactive = isInactiveAppointmentStatus(apt.status);
+                return (
                 <div
                   key={apt.id}
                   className={`bg-white dark:bg-zinc-900 border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${
-                    apt.status === 'cancelled'
-                      ? 'opacity-50 border-zinc-200 dark:border-zinc-800'
+                    isInactive
+                      ? 'opacity-55 border-zinc-200 dark:border-zinc-800'
                       : apt.status === 'pre_confirmed'
                       ? 'border-amber-500/70'
+                      : apt.status === 'in_progress'
+                      ? 'border-sky-500/70'
                       : 'border-zinc-200 dark:border-zinc-800'
                   }`}
                 >
@@ -603,23 +622,11 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                         </span>
                         <span className="text-[11px] font-mono text-zinc-400">{apt.code}</span>
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            apt.status === 'cancelled'
-                              ? 'bg-rose-500/15 text-rose-500'
-                              : apt.status === 'completed'
-                              ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-500'
-                              : apt.status === 'pre_confirmed'
-                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                              : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          }`}
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusMeta.badgeClass}`}
                         >
                           {apt.status === 'pre_confirmed'
-                            ? 'Pre-confirmada · Pend. abono'
-                            : apt.status === 'confirmed'
-                            ? 'Confirmada'
-                            : apt.status === 'completed'
-                            ? 'Atendida'
-                            : 'Cancelada'}
+                            ? 'Pre-confirmada · Pend. pago'
+                            : statusMeta.label}
                         </span>
                       </div>
                       <div className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
@@ -644,7 +651,7 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                     </div>
                   </div>
 
-                  {apt.status !== 'cancelled' && (
+                  {!isInactive && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {apt.paymentReceiptUrl && (
                         <button
@@ -696,6 +703,16 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                           WhatsApp
                         </a>
                       )}
+                      {apt.status === 'confirmed' && (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateStatus(apt, 'in_progress')}
+                          className="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Scissors className="w-3.5 h-3.5" />
+                          En atención
+                        </button>
+                      )}
                       {apt.status !== 'completed' && (
                         <button
                           type="button"
@@ -706,18 +723,21 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
                           Atendida
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => handleCancel(apt)}
-                        className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-500 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        Cancelar
-                      </button>
+                      {apt.status !== 'completed' && (
+                        <button
+                          type="button"
+                          onClick={() => setCancelModalApt(apt)}
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          Cancelar / No asistió
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -852,6 +872,84 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
       {tab === 'users' && <UsersModule barbers={barbers} onNotify={showToast} />}
 
       {/* RECEIPT VIEWER MODAL */}
+      {cancelModalApt && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setCancelModalApt(null)}
+        >
+          <div
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="font-bold text-zinc-900 dark:text-white text-sm">
+                Cambiar estado · {cancelModalApt.code}
+              </h3>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                {cancelModalApt.clientName} · {cancelModalApt.serviceName} ({formatTime12h(cancelModalApt.time)})
+              </p>
+            </div>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = cancelModalApt;
+                  setCancelModalApt(null);
+                  await handleUpdateStatus(target, 'no_show');
+                }}
+                className="w-full p-3 rounded-xl border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 text-left transition cursor-pointer"
+              >
+                <div className="text-xs font-extrabold text-orange-600 dark:text-orange-400">
+                  No se presentó (No-show)
+                </div>
+                <div className="text-[11px] text-zinc-500 mt-0.5">
+                  El cliente no llegó a la cita · libera el cupo y queda registrado.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = cancelModalApt;
+                  setCancelModalApt(null);
+                  await handleUpdateStatus(target, 'cancelled_by_client');
+                }}
+                className="w-full p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-left transition cursor-pointer"
+              >
+                <div className="text-xs font-extrabold text-rose-600 dark:text-rose-400">
+                  Cancelada por el cliente
+                </div>
+                <div className="text-[11px] text-zinc-500 mt-0.5">
+                  El cliente avisó que no podrá asistir · libera el cupo.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = cancelModalApt;
+                  setCancelModalApt(null);
+                  await handleUpdateStatus(target, 'cancelled_by_barber');
+                }}
+                className="w-full p-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-950 hover:border-rose-500/50 text-left transition cursor-pointer"
+              >
+                <div className="text-xs font-extrabold text-zinc-800 dark:text-zinc-200">
+                  Cancelada por la barbería
+                </div>
+                <div className="text-[11px] text-zinc-500 mt-0.5">
+                  Imprevisto del barbero o del local · libera el cupo.
+                </div>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCancelModalApt(null)}
+              className="w-full py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer"
+            >
+              Volver
+            </button>
+          </div>
+        </div>
+      )}
+
       {receiptModalApt && receiptModalApt.paymentReceiptUrl && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"

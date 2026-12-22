@@ -27,6 +27,7 @@ interface ExecutiveReport {
     completedAppointments: number;
     preConfirmedAppointments: number;
     cancelledAppointments: number;
+    noShowAppointments?: number;
     completionRate: number;
     cancellationRate: number;
     totalRevenue: number;
@@ -173,6 +174,7 @@ export function ReportsModule({ business, today, barbers }: Props) {
     lines.push(['Citas activas', report.summary.activeAppointments].map(esc).join(','));
     lines.push(['Citas atendidas', report.summary.completedAppointments].map(esc).join(','));
     lines.push(['Citas canceladas', report.summary.cancelledAppointments].map(esc).join(','));
+    lines.push(['No se presentaron', report.summary.noShowAppointments || 0].map(esc).join(','));
     lines.push(['Tasa cumplimiento (%)', `${report.summary.completionRate}%`].map(esc).join(','));
     lines.push(['Tasa cancelacion (%)', `${report.summary.cancellationRate}%`].map(esc).join(','));
     lines.push(['Ingresos proyectados', report.summary.totalRevenue].map(esc).join(','));
@@ -394,6 +396,9 @@ export function ReportsModule({ business, today, barbers }: Props) {
               </div>
               <div className="text-[11px] text-zinc-500 mt-0.5">
                 {report.summary.cancelledAppointments} canceladas
+                {Number(report.summary.noShowAppointments || 0) > 0
+                  ? ` · ${report.summary.noShowAppointments} no asistió`
+                  : ''}
               </div>
             </div>
 

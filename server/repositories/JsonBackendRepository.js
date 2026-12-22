@@ -4,6 +4,7 @@ import {
   resetData,
   computeDaySlots,
   getBogotaDateStr,
+  isInactiveAppointmentStatus,
 } from '../store.js';
 import { hashPassword } from '../auth/jwt.js';
 
@@ -399,8 +400,9 @@ export class JsonBackendRepository {
     return (data.appointments || []).filter(
       (a) =>
         a.date === date &&
-        a.status !== 'cancelled' &&
+        !isInactiveAppointmentStatus(a.status) &&
         a.status !== 'completed' &&
+        a.status !== 'in_progress' &&
         !a.barberReminderSentAt
     );
   }
@@ -509,7 +511,7 @@ export class JsonBackendRepository {
         (client.documentNumber && a.clientDocument === client.documentNumber) ||
         (cleanPhone && a.clientPhone.replace(/\D/g, '') === cleanPhone)
     );
-    const active = apts.filter((a) => a.status !== 'cancelled');
+    const active = apts.filter((a) => !isInactiveAppointmentStatus(a.status));
     const totalSpent = active.reduce((s, a) => s + Number(a.price || 0), 0);
     const sortedDates = apts.map((a) => a.date).sort();
     const barberCounts = new Map();

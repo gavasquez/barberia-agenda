@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, BellRing, Check, Clock, Volume2, VolumeX, X } from 'lucide-react';
 import type { BookingService } from '../../../application/services/BookingService';
+import { isInactiveAppointmentStatus } from '../../../domain/entities/types';
 import type {
   BarberNotificationEvent,
   IRealtimeClient,
@@ -130,7 +131,12 @@ export function useBarberNotifications(
         });
         if (cancelled) return;
         for (const apt of apts) {
-          if (apt.status === 'cancelled' || apt.status === 'completed') continue;
+          if (
+            isInactiveAppointmentStatus(apt.status) ||
+            apt.status === 'completed' ||
+            apt.status === 'in_progress'
+          )
+            continue;
           const diff = timeToMinutes(apt.time) - nowMin;
           if (diff > 0 && diff <= LEAD_MINUTES) {
             pushAlert({

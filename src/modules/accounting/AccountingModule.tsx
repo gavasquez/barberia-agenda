@@ -18,6 +18,7 @@ interface AccountingReport {
   summary: {
     totalAppointments: number;
     cancelledAppointments: number;
+    noShowAppointments?: number;
     completedAppointments: number;
     totalRevenue: number;
     completedRevenue: number;
@@ -321,7 +322,10 @@ export function AccountingModule({ today, barbers, lockedBarberId }: Props) {
                 </span>
               </div>
               <div className="text-[11px] text-rose-500 mt-0.5">
-                Canceladas en periodo: {report.summary.cancelledAppointments}
+                Canceladas: {report.summary.cancelledAppointments}
+                {Number(report.summary.noShowAppointments || 0) > 0
+                  ? ` · No asistieron: ${report.summary.noShowAppointments}`
+                  : ''}
               </div>
             </div>
           </div>

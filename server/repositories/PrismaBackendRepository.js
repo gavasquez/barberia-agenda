@@ -1,6 +1,6 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import { seedDatabase } from '../../prisma/seed.js';
-import { computeDaySlots, getBogotaDateStr } from '../store.js';
+import { computeDaySlots, getBogotaDateStr, isInactiveAppointmentStatus } from '../store.js';
 
 export class PrismaBackendRepository {
   constructor() {
@@ -342,8 +342,9 @@ export class PrismaBackendRepository {
           }
 
           const code = `BC-${Math.floor(1000 + Math.random() * 9000)}`;
-          const activeSlotKey =
-            finalStatus === 'cancelled' ? null : `${barber.id}__${input.date}__${input.time}`;
+          const activeSlotKey = isInactiveAppointmentStatus(finalStatus)
+            ? null
+            : `${barber.id}__${input.date}__${input.time}`;
 
           return tx.appointment.create({
             data: {
@@ -396,10 +397,9 @@ export class PrismaBackendRepository {
     const data = {};
     if (patch.status !== undefined) {
       data.status = patch.status;
-      data.activeSlotKey =
-        patch.status === 'cancelled'
-          ? null
-          : `${existing.barberId}__${existing.date}__${existing.time}`;
+      data.activeSlotKey = isInactiveAppointmentStatus(patch.status)
+        ? null
+        : `${existing.barberId}__${existing.date}__${existing.time}`;
     }
     if (patch.notes !== undefined) data.notes = patch.notes;
     if (patch.depositPaid !== undefined) data.depositPaid = patch.depositPaid;
@@ -554,7 +554,7 @@ export class PrismaBackendRepository {
 
   // Clients CRM & Document Lookup
   _computeClientStats(client, appointments) {
-    const active = appointments.filter((a) => a.status !== 'cancelled');
+    const active = appointments.filter((a) => !isInactiveAppointmentStatus(a.status));
     const totalSpent = active.reduce((s, a) => s + Number(a.price || 0), 0);
     const sortedDates = appointments.map((a) => a.date).sort();
     const barberCounts = new Map();
@@ -599,7 +599,7 @@ export class PrismaBackendRepository {
     if (documentType && client.documentType && client.documentType !== documentType.toUpperCase()) {
       return { found: false };
     }
-    const active = client.appointments.filter((a) => a.status !== 'cancelled');
+    const active = client.appointments.filter((a) => !isInactiveAppointmentStatus(a.status));
     return {
       found: true,
       documentType: client.documentType || 'CC',

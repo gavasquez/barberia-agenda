@@ -18,7 +18,11 @@ enum AppointmentStatus {
   pre_confirmed
   pending
   confirmed
+  in_progress
   completed
+  no_show
+  cancelled_by_client
+  cancelled_by_barber
   cancelled
 }
 
