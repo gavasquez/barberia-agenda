@@ -61,6 +61,7 @@ export function useBarberNotifications(
   bookingService: BookingService,
   realtimeClient: IRealtimeClient
 ) {
+  // barberId === 'all' listens to all barbers (for admin/receptionist); a specific ID listens only to that barber.
   const [items, setItems] = useState<BarberAlertItem[]>([]);
   const [activeBanner, setActiveBanner] = useState<BarberAlertItem | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -104,7 +105,7 @@ export function useBarberNotifications(
     if (!barberId) return;
     realtimeClient.subscribeBarber(barberId);
     const unsub = realtimeClient.onBarberNotification((ev) => {
-      if (ev.barberId === barberId) {
+      if (barberId === 'all' || ev.barberId === barberId) {
         pushAlert(ev);
       }
     });
@@ -123,7 +124,10 @@ export function useBarberNotifications(
       try {
         const today = getBogotaDateStr(0);
         const nowMin = getBogotaNowMinutes();
-        const apts = await bookingService.listAppointments({ date: today, barberId });
+        const apts = await bookingService.listAppointments({
+          date: today,
+          barberId: barberId === 'all' ? undefined : barberId,
+        });
         if (cancelled) return;
         for (const apt of apts) {
           if (apt.status === 'cancelled' || apt.status === 'completed') continue;

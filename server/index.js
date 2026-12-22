@@ -72,11 +72,13 @@ function getExtraBlockedFromHolds(excludeSocketId = '') {
 
 function emitBarberNotification(barberId, payload) {
   if (!barberId) return;
-  io.to(`barber:${barberId}`).emit('barber:notification', {
+  const event = {
     ...payload,
     barberId,
     ts: Date.now(),
-  });
+  };
+  io.to(`barber:${barberId}`).emit('barber:notification', event);
+  io.to('barber:all').emit('barber:notification', event);
 }
 
 const BARBER_REMINDER_LEAD_MINUTES = 15;

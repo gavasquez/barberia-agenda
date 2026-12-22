@@ -106,8 +106,9 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
   const [showManualModal, setShowManualModal] = useState(false);
   const [receiptModalApt, setReceiptModalApt] = useState<Appointment | null>(null);
 
+  const notificationScope = isBarberRole ? lockedBarberId : 'all';
   const barberAlerts = useBarberNotifications(
-    user?.barberId || null,
+    notificationScope,
     bookingService,
     realtimeClient
   );
@@ -361,17 +362,15 @@ export function AdminDashboard({ config, onConfigChanged, onLogout }: Props) {
             onChange={(e) => setSelectedDate(e.target.value)}
             className="flex-1 sm:flex-none bg-zinc-950 border border-zinc-700 text-white text-xs font-semibold rounded-xl px-3 py-2.5 min-h-[40px]"
           />
-          {user?.barberId && (
-            <BarberNotificationBell
-              items={barberAlerts.items}
-              unreadCount={barberAlerts.unreadCount}
-              soundEnabled={barberAlerts.soundEnabled}
-              onToggleSound={() => barberAlerts.setSoundEnabled((v) => !v)}
-              browserPermission={barberAlerts.browserPermission}
-              onRequestBrowserPermission={barberAlerts.requestBrowserPermission}
-              onMarkAllRead={barberAlerts.markAllRead}
-            />
-          )}
+          <BarberNotificationBell
+            items={barberAlerts.items}
+            unreadCount={barberAlerts.unreadCount}
+            soundEnabled={barberAlerts.soundEnabled}
+            onToggleSound={() => barberAlerts.setSoundEnabled((v) => !v)}
+            browserPermission={barberAlerts.browserPermission}
+            onRequestBrowserPermission={barberAlerts.requestBrowserPermission}
+            onMarkAllRead={barberAlerts.markAllRead}
+          />
           <button
             type="button"
             onClick={loadDayData}
